@@ -14,7 +14,9 @@ using Pharmacy.Infrastructure.Security;
 var builder = WebApplication.CreateBuilder(args);
 
 const string frontendCorsPolicy = "HostedFrontend";
-var frontendOrigin = builder.Configuration["Pharmacy:FrontendOrigin"]?.Trim().TrimEnd('/');
+const string productionFrontendOrigin = "https://frontend-taupe-nine-tp442azw87.vercel.app";
+var frontendOrigin = builder.Configuration["Pharmacy:FrontendOrigin"]?.Trim().TrimEnd('/')
+    ?? (builder.Environment.IsProduction() ? productionFrontendOrigin : null);
 var allowHostedFrontend = !string.IsNullOrEmpty(frontendOrigin);
 if (allowHostedFrontend)
 {
