@@ -19,7 +19,7 @@
 }
 .rolePill {
   font-size: 0.8rem;
-  background: var(--color-primary-tint);
+  background: var(--color-primary);
   color: white;
   padding: 6px 10px;
   border-radius: var(--radius-sm);

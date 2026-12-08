@@ -1,0 +1,358 @@
+# Fictional demo stock-keeping units built from generic names and formulation examples.
+# Generic name | demo class (OTC or Rx) | dosage form | semicolon-separated strengths
+
+# Pain, fever, inflammation and migraine
+Paracetamol|OTC|tablet|325 mg;500 mg;650 mg
+Paracetamol|OTC|extended-release tablet|650 mg
+Paracetamol|OTC|effervescent tablet|500 mg
+Paracetamol|OTC|oral suspension|120 mg/5 mL;160 mg/5 mL;250 mg/5 mL
+Paracetamol|OTC|oral drops|100 mg/mL
+Paracetamol|OTC|suppository|80 mg;125 mg;250 mg;500 mg
+Paracetamol / Caffeine|OTC|tablet|500 mg / 65 mg
+Ibuprofen|OTC|tablet|200 mg;400 mg
+Ibuprofen|Rx|tablet|600 mg;800 mg
+Ibuprofen|OTC|oral suspension|100 mg/5 mL;200 mg/5 mL
+Ibuprofen|OTC|gel|5%;10%
+Aspirin|OTC|tablet|325 mg;500 mg
+Aspirin|OTC|enteric-coated tablet|81 mg;100 mg;325 mg
+Naproxen|Rx|tablet|250 mg;375 mg;500 mg
+Naproxen Sodium|OTC|tablet|220 mg
+Naproxen Sodium|Rx|tablet|275 mg;550 mg
+Diclofenac Sodium|Rx|enteric-coated tablet|25 mg;50 mg
+Diclofenac Sodium|Rx|extended-release tablet|75 mg;100 mg
+Diclofenac Sodium|OTC|gel|1%;3%
+Diclofenac Sodium|Rx|suppository|12.5 mg;25 mg;50 mg;100 mg
+Diclofenac Potassium|Rx|tablet|25 mg;50 mg
+Ketoprofen|Rx|capsule|25 mg;50 mg;75 mg
+Ketoprofen|Rx|gel|2.5%
+Meloxicam|Rx|tablet|7.5 mg;15 mg
+Celecoxib|Rx|capsule|50 mg;100 mg;200 mg;400 mg
+Etoricoxib|Rx|tablet|30 mg;60 mg;90 mg;120 mg
+Piroxicam|Rx|capsule|10 mg;20 mg
+Indomethacin|Rx|capsule|25 mg;50 mg
+Mefenamic Acid|Rx|capsule|250 mg
+Mefenamic Acid|Rx|tablet|500 mg
+Sumatriptan|Rx|tablet|25 mg;50 mg;100 mg
+Rizatriptan|Rx|tablet|5 mg;10 mg
+Zolmitriptan|Rx|orodispersible tablet|2.5 mg;5 mg
+Eletriptan|Rx|tablet|20 mg;40 mg
+Propranolol|Rx|tablet|10 mg;20 mg;40 mg;80 mg
+
+# Antibacterial, antiviral and antifungal
+Amoxicillin|Rx|capsule|250 mg;500 mg
+Amoxicillin|Rx|tablet|500 mg;875 mg
+Amoxicillin|Rx|oral suspension|125 mg/5 mL;200 mg/5 mL;250 mg/5 mL;400 mg/5 mL
+Amoxicillin / Clavulanate|Rx|tablet|250 mg / 125 mg;500 mg / 125 mg;875 mg / 125 mg
+Amoxicillin / Clavulanate|Rx|oral suspension|125 mg / 31.25 mg per 5 mL;400 mg / 57 mg per 5 mL;600 mg / 42.9 mg per 5 mL
+Cephalexin|Rx|capsule|250 mg;500 mg
+Cephalexin|Rx|oral suspension|125 mg/5 mL;250 mg/5 mL
+Cefadroxil|Rx|capsule|500 mg
+Cefadroxil|Rx|oral suspension|250 mg/5 mL;500 mg/5 mL
+Cefuroxime Axetil|Rx|tablet|125 mg;250 mg;500 mg
+Cefixime|Rx|capsule|200 mg;400 mg
+Cefixime|Rx|oral suspension|100 mg/5 mL;200 mg/5 mL
+Cefpodoxime Proxetil|Rx|tablet|100 mg;200 mg
+Cefdinir|Rx|capsule|300 mg
+Cefdinir|Rx|oral suspension|125 mg/5 mL;250 mg/5 mL
+Azithromycin|Rx|tablet|250 mg;500 mg
+Azithromycin|Rx|oral suspension|100 mg/5 mL;200 mg/5 mL
+Clarithromycin|Rx|tablet|250 mg;500 mg
+Clarithromycin|Rx|extended-release tablet|500 mg
+Clarithromycin|Rx|oral suspension|125 mg/5 mL;250 mg/5 mL
+Doxycycline|Rx|capsule|50 mg;100 mg
+Minocycline|Rx|capsule|50 mg;75 mg;100 mg
+Clindamycin|Rx|capsule|75 mg;150 mg;300 mg
+Clindamycin|Rx|gel|1%
+Metronidazole|Rx|tablet|250 mg;400 mg;500 mg
+Metronidazole|Rx|gel|0.75%;1%
+Tinidazole|Rx|tablet|250 mg;500 mg
+Ciprofloxacin|Rx|tablet|250 mg;500 mg;750 mg
+Ciprofloxacin|Rx|eye drops|0.3%
+Levofloxacin|Rx|tablet|250 mg;500 mg;750 mg
+Moxifloxacin|Rx|tablet|400 mg
+Moxifloxacin|Rx|eye drops|0.5%
+Sulfamethoxazole / Trimethoprim|Rx|tablet|400 mg / 80 mg;800 mg / 160 mg
+Sulfamethoxazole / Trimethoprim|Rx|oral suspension|200 mg / 40 mg per 5 mL
+Nitrofurantoin|Rx|capsule|25 mg;50 mg;100 mg
+Fosfomycin|Rx|powder sachet|3 g
+Acyclovir|Rx|tablet|200 mg;400 mg;800 mg
+Acyclovir|Rx|cream|5%
+Valacyclovir|Rx|tablet|500 mg;1 g
+Famciclovir|Rx|tablet|125 mg;250 mg;500 mg
+Oseltamivir|Rx|capsule|30 mg;45 mg;75 mg
+Fluconazole|Rx|tablet|50 mg;100 mg;150 mg;200 mg
+Itraconazole|Rx|capsule|100 mg
+Terbinafine|Rx|tablet|125 mg;250 mg
+Terbinafine|OTC|cream|1%
+Clotrimazole|OTC|cream|1%
+Miconazole|OTC|cream|2%
+Ketoconazole|Rx|cream|2%
+Ketoconazole|OTC|shampoo|1%
+Ketoconazole|Rx|shampoo|2%
+Nystatin|Rx|oral suspension|100,000 units/mL
+Nystatin|Rx|cream|100,000 units/g
+
+# Allergy, cough, cold and respiratory
+Cetirizine|OTC|tablet|5 mg;10 mg
+Cetirizine|OTC|oral solution|5 mg/5 mL
+Levocetirizine|OTC|tablet|5 mg
+Levocetirizine|OTC|oral solution|2.5 mg/5 mL
+Loratadine|OTC|tablet|10 mg
+Loratadine|OTC|syrup|5 mg/5 mL
+Desloratadine|Rx|tablet|5 mg
+Desloratadine|Rx|oral solution|2.5 mg/5 mL
+Fexofenadine|OTC|tablet|60 mg;120 mg;180 mg
+Fexofenadine|OTC|oral suspension|30 mg/5 mL
+Chlorpheniramine|OTC|tablet|4 mg
+Chlorpheniramine|OTC|syrup|2 mg/5 mL
+Diphenhydramine|OTC|capsule|25 mg;50 mg
+Guaifenesin|OTC|extended-release tablet|600 mg;1200 mg
+Guaifenesin|OTC|syrup|100 mg/5 mL
+Dextromethorphan|OTC|syrup|10 mg/5 mL;15 mg/5 mL
+Bromhexine|OTC|tablet|8 mg
+Bromhexine|OTC|syrup|4 mg/5 mL;8 mg/5 mL
+Ambroxol|OTC|tablet|30 mg
+Ambroxol|OTC|syrup|15 mg/5 mL;30 mg/5 mL
+Acetylcysteine|OTC|effervescent tablet|200 mg;600 mg
+Sodium Chloride|OTC|nasal spray|0.65%;0.9%
+Oxymetazoline|OTC|nasal spray|0.025%;0.05%
+Xylometazoline|OTC|nasal spray|0.05%;0.1%
+Fluticasone Propionate|OTC|nasal spray|50 mcg/spray
+Mometasone Furoate|OTC|nasal spray|50 mcg/spray
+Triamcinolone Acetonide|OTC|nasal spray|55 mcg/spray
+Budesonide|OTC|nasal spray|32 mcg/spray
+Budesonide|Rx|nebulizer solution|0.25 mg/2 mL;0.5 mg/2 mL;1 mg/2 mL
+Budesonide / Formoterol|Rx|inhaler|80 mcg / 4.5 mcg per actuation;160 mcg / 4.5 mcg per actuation
+Fluticasone Propionate / Salmeterol|Rx|inhaler|100 mcg / 50 mcg per inhalation;250 mcg / 50 mcg per inhalation;500 mcg / 50 mcg per inhalation
+Salbutamol|Rx|inhaler|100 mcg/actuation
+Salbutamol|Rx|nebulizer solution|2.5 mg/3 mL;5 mg/2.5 mL
+Ipratropium Bromide|Rx|inhaler|17 mcg/actuation
+Ipratropium Bromide|Rx|nebulizer solution|500 mcg/2.5 mL
+Tiotropium Bromide|Rx|inhaler|1.25 mcg/actuation;2.5 mcg/actuation
+Montelukast|Rx|chewable tablet|4 mg;5 mg
+Montelukast|Rx|tablet|10 mg
+
+# Digestive system and rehydration
+Omeprazole|OTC|delayed-release capsule|20 mg
+Omeprazole|Rx|delayed-release capsule|10 mg;40 mg
+Esomeprazole|OTC|delayed-release capsule|20 mg
+Esomeprazole|Rx|delayed-release capsule|40 mg
+Pantoprazole|Rx|enteric-coated tablet|20 mg;40 mg
+Lansoprazole|Rx|delayed-release capsule|15 mg;30 mg
+Rabeprazole|Rx|enteric-coated tablet|20 mg
+Dexlansoprazole|Rx|delayed-release capsule|30 mg;60 mg
+Famotidine|OTC|tablet|10 mg;20 mg
+Famotidine|Rx|tablet|40 mg
+Calcium Carbonate|OTC|chewable tablet|500 mg;750 mg;1000 mg
+Magnesium Hydroxide|OTC|oral suspension|400 mg/5 mL
+Bismuth Subsalicylate|OTC|chewable tablet|262 mg
+Bismuth Subsalicylate|OTC|oral suspension|262 mg/15 mL
+Simethicone|OTC|chewable tablet|80 mg;125 mg
+Simethicone|OTC|oral drops|40 mg/0.6 mL
+Loperamide|OTC|capsule|2 mg
+Loperamide|OTC|oral solution|1 mg/5 mL
+Oral Rehydration Salts|OTC|powder sachet|4.1 g;20.5 g
+Lactulose|OTC|oral solution|10 g/15 mL
+Polyethylene Glycol 3350|OTC|powder sachet|17 g
+Bisacodyl|OTC|enteric-coated tablet|5 mg
+Bisacodyl|OTC|suppository|5 mg;10 mg
+Glycerin|OTC|suppository|1 g;2 g
+Sennosides|OTC|tablet|8.6 mg;17.2 mg
+Docusate Sodium|OTC|capsule|50 mg;100 mg;250 mg
+Ondansetron|Rx|tablet|4 mg;8 mg
+Ondansetron|Rx|orodispersible tablet|4 mg;8 mg
+Ondansetron|Rx|oral solution|4 mg/5 mL
+Metoclopramide|Rx|tablet|5 mg;10 mg
+Metoclopramide|Rx|oral solution|5 mg/5 mL
+Domperidone|Rx|tablet|10 mg
+Mebeverine|Rx|tablet|135 mg
+Mebeverine|Rx|extended-release capsule|200 mg
+Hyoscine Butylbromide|Rx|tablet|10 mg
+Ursodeoxycholic Acid|Rx|capsule|250 mg;300 mg
+Ursodeoxycholic Acid|Rx|tablet|500 mg
+
+# Cardiovascular, lipids and anticoagulation
+Amlodipine|Rx|tablet|2.5 mg;5 mg;10 mg
+Nifedipine|Rx|extended-release tablet|30 mg;60 mg;90 mg
+Felodipine|Rx|extended-release tablet|2.5 mg;5 mg;10 mg
+Lisinopril|Rx|tablet|2.5 mg;5 mg;10 mg;20 mg;30 mg;40 mg
+Enalapril|Rx|tablet|2.5 mg;5 mg;10 mg;20 mg
+Ramipril|Rx|capsule|1.25 mg;2.5 mg;5 mg;10 mg
+Captopril|Rx|tablet|12.5 mg;25 mg;50 mg;100 mg
+Perindopril|Rx|tablet|2 mg;4 mg;8 mg
+Losartan|Rx|tablet|25 mg;50 mg;100 mg
+Valsartan|Rx|tablet|40 mg;80 mg;160 mg;320 mg
+Candesartan|Rx|tablet|4 mg;8 mg;16 mg;32 mg
+Irbesartan|Rx|tablet|75 mg;150 mg;300 mg
+Telmisartan|Rx|tablet|20 mg;40 mg;80 mg
+Olmesartan|Rx|tablet|5 mg;20 mg;40 mg
+Amlodipine / Valsartan|Rx|tablet|5 mg / 160 mg;10 mg / 160 mg;5 mg / 320 mg;10 mg / 320 mg
+Losartan / Hydrochlorothiazide|Rx|tablet|50 mg / 12.5 mg;100 mg / 12.5 mg;100 mg / 25 mg
+Telmisartan / Hydrochlorothiazide|Rx|tablet|40 mg / 12.5 mg;80 mg / 12.5 mg;80 mg / 25 mg
+Bisoprolol|Rx|tablet|2.5 mg;5 mg;10 mg
+Atenolol|Rx|tablet|25 mg;50 mg;100 mg
+Metoprolol Tartrate|Rx|tablet|25 mg;50 mg;100 mg
+Metoprolol Succinate|Rx|extended-release tablet|25 mg;50 mg;100 mg;200 mg
+Carvedilol|Rx|tablet|3.125 mg;6.25 mg;12.5 mg;25 mg
+Nebivolol|Rx|tablet|2.5 mg;5 mg;10 mg;20 mg
+Hydrochlorothiazide|Rx|tablet|12.5 mg;25 mg;50 mg
+Chlorthalidone|Rx|tablet|25 mg;50 mg
+Indapamide|Rx|tablet|1.25 mg;2.5 mg
+Furosemide|Rx|tablet|20 mg;40 mg;80 mg
+Torasemide|Rx|tablet|5 mg;10 mg;20 mg;100 mg
+Spironolactone|Rx|tablet|25 mg;50 mg;100 mg
+Eplerenone|Rx|tablet|25 mg;50 mg
+Diltiazem|Rx|tablet|30 mg;60 mg;90 mg;120 mg
+Verapamil|Rx|tablet|40 mg;80 mg;120 mg
+Atorvastatin|Rx|tablet|10 mg;20 mg;40 mg;80 mg
+Rosuvastatin|Rx|tablet|5 mg;10 mg;20 mg;40 mg
+Simvastatin|Rx|tablet|5 mg;10 mg;20 mg;40 mg
+Pravastatin|Rx|tablet|10 mg;20 mg;40 mg;80 mg
+Pitavastatin|Rx|tablet|1 mg;2 mg;4 mg
+Ezetimibe|Rx|tablet|10 mg
+Fenofibrate|Rx|tablet|48 mg;145 mg;160 mg
+Gemfibrozil|Rx|tablet|600 mg
+Clopidogrel|Rx|tablet|75 mg;300 mg
+Ticagrelor|Rx|tablet|60 mg;90 mg
+Prasugrel|Rx|tablet|5 mg;10 mg
+Apixaban|Rx|tablet|2.5 mg;5 mg
+Rivaroxaban|Rx|tablet|2.5 mg;10 mg;15 mg;20 mg
+Dabigatran Etexilate|Rx|capsule|75 mg;110 mg;150 mg
+Warfarin|Rx|tablet|1 mg;2 mg;2.5 mg;3 mg;4 mg;5 mg;7.5 mg;10 mg
+Nitroglycerin|Rx|sublingual tablet|0.3 mg;0.4 mg;0.6 mg
+Nitroglycerin|Rx|patch|0.1 mg/hour;0.2 mg/hour;0.4 mg/hour;0.6 mg/hour
+Isosorbide Mononitrate|Rx|extended-release tablet|30 mg;60 mg;120 mg
+
+# Diabetes, thyroid and other endocrine products
+Metformin|Rx|tablet|500 mg;850 mg;1000 mg
+Metformin|Rx|extended-release tablet|500 mg;750 mg;1000 mg
+Glimepiride|Rx|tablet|1 mg;2 mg;3 mg;4 mg
+Gliclazide|Rx|tablet|80 mg
+Gliclazide|Rx|extended-release tablet|30 mg;60 mg
+Glipizide|Rx|tablet|5 mg;10 mg
+Glipizide|Rx|extended-release tablet|2.5 mg;5 mg;10 mg
+Pioglitazone|Rx|tablet|15 mg;30 mg;45 mg
+Sitagliptin|Rx|tablet|25 mg;50 mg;100 mg
+Linagliptin|Rx|tablet|5 mg
+Saxagliptin|Rx|tablet|2.5 mg;5 mg
+Vildagliptin|Rx|tablet|50 mg
+Sitagliptin / Metformin|Rx|tablet|50 mg / 500 mg;50 mg / 850 mg;50 mg / 1000 mg
+Empagliflozin|Rx|tablet|10 mg;25 mg
+Dapagliflozin|Rx|tablet|5 mg;10 mg
+Canagliflozin|Rx|tablet|100 mg;300 mg
+Acarbose|Rx|tablet|25 mg;50 mg;100 mg
+Repaglinide|Rx|tablet|0.5 mg;1 mg;2 mg
+Levothyroxine|Rx|tablet|25 mcg;50 mcg;75 mcg;88 mcg;100 mcg;112 mcg;125 mcg;137 mcg;150 mcg;175 mcg;200 mcg
+Methimazole|Rx|tablet|5 mg;10 mg
+Carbimazole|Rx|tablet|5 mg;20 mg
+Prednisone|Rx|tablet|1 mg;2.5 mg;5 mg;10 mg;20 mg;50 mg
+Prednisolone|Rx|oral solution|15 mg/5 mL
+Methylprednisolone|Rx|tablet|4 mg;8 mg;16 mg;32 mg
+Dexamethasone|Rx|tablet|0.5 mg;1 mg;2 mg;4 mg;6 mg
+Hydrocortisone|Rx|tablet|5 mg;10 mg;20 mg
+
+# Skin, eye and ear
+Hydrocortisone|OTC|cream|0.5%;1%
+Hydrocortisone|Rx|cream|2.5%
+Desonide|Rx|cream|0.05%
+Triamcinolone Acetonide|Rx|cream|0.025%;0.1%;0.5%
+Mometasone Furoate|Rx|cream|0.1%
+Mometasone Furoate|Rx|ointment|0.1%
+Betamethasone Valerate|Rx|cream|0.1%
+Clobetasol Propionate|Rx|ointment|0.05%
+Tacrolimus|Rx|ointment|0.03%;0.1%
+Pimecrolimus|Rx|cream|1%
+Mupirocin|Rx|ointment|2%
+Fusidic Acid|Rx|cream|2%
+Benzoyl Peroxide|OTC|gel|2.5%;5%;10%
+Adapalene|OTC|gel|0.1%
+Adapalene|Rx|gel|0.3%
+Tretinoin|Rx|cream|0.025%;0.05%;0.1%
+Azelaic Acid|Rx|gel|15%
+Azelaic Acid|Rx|cream|20%
+Salicylic Acid|OTC|gel|2%;6%
+Permethrin|OTC|lotion|1%
+Permethrin|Rx|cream|5%
+Crotamiton|Rx|cream|10%
+Povidone-Iodine|OTC|topical solution|10%
+Chlorhexidine Gluconate|OTC|topical solution|2%;4%
+Minoxidil|OTC|topical solution|2%;5%
+Carboxymethylcellulose Sodium|OTC|eye drops|0.5%;1%
+Hypromellose|OTC|eye drops|0.3%
+Sodium Hyaluronate|OTC|eye drops|0.1%;0.2%
+Ketotifen|OTC|eye drops|0.025%
+Olopatadine|OTC|eye drops|0.1%;0.2%
+Tobramycin|Rx|eye drops|0.3%
+Chloramphenicol|Rx|eye drops|0.5%
+Timolol|Rx|eye drops|0.25%;0.5%
+Latanoprost|Rx|eye drops|0.005%
+Brimonidine|Rx|eye drops|0.1%;0.15%;0.2%
+Dorzolamide|Rx|eye drops|2%
+Bimatoprost|Rx|eye drops|0.01%;0.03%
+Ofloxacin|Rx|ear drops|0.3%
+Carbamide Peroxide|OTC|ear drops|6.5%
+
+# Neurology, mental health and musculoskeletal
+Lamotrigine|Rx|tablet|25 mg;100 mg;150 mg;200 mg
+Levetiracetam|Rx|tablet|250 mg;500 mg;750 mg;1000 mg
+Levetiracetam|Rx|oral solution|100 mg/mL
+Carbamazepine|Rx|tablet|200 mg
+Carbamazepine|Rx|extended-release tablet|100 mg;200 mg;400 mg
+Oxcarbazepine|Rx|tablet|150 mg;300 mg;600 mg
+Topiramate|Rx|tablet|25 mg;50 mg;100 mg;200 mg
+Divalproex Sodium|Rx|enteric-coated tablet|125 mg;250 mg;500 mg
+Sertraline|Rx|tablet|25 mg;50 mg;100 mg
+Escitalopram|Rx|tablet|5 mg;10 mg;20 mg
+Citalopram|Rx|tablet|10 mg;20 mg;40 mg
+Fluoxetine|Rx|capsule|10 mg;20 mg;40 mg
+Venlafaxine|Rx|extended-release capsule|37.5 mg;75 mg;150 mg
+Duloxetine|Rx|delayed-release capsule|20 mg;30 mg;60 mg
+Mirtazapine|Rx|tablet|7.5 mg;15 mg;30 mg;45 mg
+Amitriptyline|Rx|tablet|10 mg;25 mg;50 mg;75 mg
+Nortriptyline|Rx|capsule|10 mg;25 mg;50 mg;75 mg
+Bupropion|Rx|extended-release tablet|150 mg;300 mg
+Buspirone|Rx|tablet|5 mg;7.5 mg;10 mg;15 mg;30 mg
+Donepezil|Rx|tablet|5 mg;10 mg;23 mg
+Memantine|Rx|tablet|5 mg;10 mg
+Carbidopa / Levodopa|Rx|tablet|10 mg / 100 mg;25 mg / 100 mg;25 mg / 250 mg
+Pramipexole|Rx|tablet|0.125 mg;0.25 mg;0.5 mg;1 mg;1.5 mg
+Ropinirole|Rx|tablet|0.25 mg;0.5 mg;1 mg;2 mg;3 mg;4 mg;5 mg
+Baclofen|Rx|tablet|5 mg;10 mg;20 mg
+Tizanidine|Rx|tablet|2 mg;4 mg
+Methocarbamol|Rx|tablet|500 mg;750 mg
+Allopurinol|Rx|tablet|100 mg;300 mg
+Febuxostat|Rx|tablet|40 mg;80 mg
+Colchicine|Rx|tablet|0.5 mg;0.6 mg
+Alendronate|Rx|tablet|5 mg;10 mg;35 mg;70 mg
+Risedronate|Rx|tablet|5 mg;30 mg;35 mg;150 mg
+Ibandronate|Rx|tablet|150 mg
+
+# Urology, reproductive health, vitamins and minerals
+Tamsulosin|Rx|capsule|0.4 mg
+Finasteride|Rx|tablet|1 mg;5 mg
+Dutasteride|Rx|capsule|0.5 mg
+Solifenacin|Rx|tablet|5 mg;10 mg
+Oxybutynin|Rx|tablet|5 mg
+Oxybutynin|Rx|extended-release tablet|5 mg;10 mg;15 mg
+Tolterodine|Rx|tablet|1 mg;2 mg
+Mirabegron|Rx|extended-release tablet|25 mg;50 mg
+Levonorgestrel|OTC|tablet|1.5 mg
+Norethindrone|Rx|tablet|0.35 mg
+Medroxyprogesterone Acetate|Rx|tablet|2.5 mg;5 mg;10 mg
+Progesterone|Rx|capsule|100 mg;200 mg
+Folic Acid|OTC|tablet|400 mcg;800 mcg
+Folic Acid|Rx|tablet|1 mg;5 mg
+Cholecalciferol|OTC|capsule|400 IU;1000 IU;2000 IU;5000 IU
+Cholecalciferol|OTC|oral drops|400 IU/mL
+Ergocalciferol|Rx|capsule|50,000 IU
+Cyanocobalamin|OTC|tablet|100 mcg;250 mcg;500 mcg;1000 mcg
+Thiamine|OTC|tablet|50 mg;100 mg
+Pyridoxine|OTC|tablet|25 mg;50 mg;100 mg
+Ascorbic Acid|OTC|tablet|250 mg;500 mg;1000 mg
+Ascorbic Acid|OTC|effervescent tablet|500 mg;1000 mg
+Ferrous Sulfate|OTC|tablet|200 mg;325 mg
+Ferrous Sulfate|OTC|oral drops|75 mg/mL
+Ferrous Gluconate|OTC|tablet|324 mg
+Zinc Sulfate|OTC|capsule|220 mg
+Magnesium Oxide|OTC|tablet|250 mg;400 mg;500 mg
+Potassium Chloride|Rx|extended-release tablet|8 mEq;10 mEq;20 mEq

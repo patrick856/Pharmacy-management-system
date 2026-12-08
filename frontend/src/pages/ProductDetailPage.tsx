@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { ConfirmDialog } from '../components/Modal';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
@@ -23,6 +24,8 @@ export function ProductDetailPage() {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState<string | null>(null);
+  const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [deactivating, setDeactivating] = useState(false);
 
   useEffect(() => {
     if (!isNew && id) {
@@ -76,11 +79,20 @@ export function ProductDetailPage() {
     }
   }
 
-  async function handleDeactivate() {
-    if (!id || !window.confirm('Deactivate this product? Historical transactions will be preserved.')) return;
-    const res = await pharmacyApi.deactivateProduct(id);
-    setProduct(res.data);
-    setSuccess('Product deactivated.');
+  async function confirmDeactivate() {
+    if (!id) return;
+    setDeactivating(true);
+    setError(null);
+    try {
+      const res = await pharmacyApi.deactivateProduct(id);
+      setProduct(res.data);
+      setSuccess('Product deactivated.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to deactivate product.');
+    } finally {
+      setDeactivating(false);
+      setDeactivateOpen(false);
+    }
   }
 
   return (
@@ -165,14 +177,29 @@ export function ProductDetailPage() {
         </div>
 
         {canEdit && (
-          <div className="row-actions" style={{ marginTop: 12 }}>
+          <div className="form-actions">
             <button type="submit" className="btn btn-primary">Save Product</button>
             {!isNew && product?.isActive && (
-              <button type="button" className="btn btn-danger" onClick={() => void handleDeactivate()}>Deactivate</button>
+              <button type="button" className="btn btn-danger" onClick={() => setDeactivateOpen(true)}>Deactivate</button>
             )}
           </div>
         )}
       </form>
+
+      <ConfirmDialog
+        open={deactivateOpen}
+        tone="danger"
+        title="Deactivate Product"
+        confirmLabel="Deactivate Product"
+        busy={deactivating}
+        onCancel={() => setDeactivateOpen(false)}
+        onConfirm={() => void confirmDeactivate()}
+        message={
+          <p style={{ margin: 0 }}>
+            Deactivate <strong>{product?.brandName}</strong>? It will be hidden from active sales while preserving all historical transactions and batches.
+          </p>
+        }
+      />
     </div>
   );
 }

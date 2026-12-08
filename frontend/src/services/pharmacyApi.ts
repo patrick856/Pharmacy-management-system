@@ -3,12 +3,15 @@ import type {
   AuditLogDto,
   Batch,
   CurrentUser,
+  InventoryReport,
   PrescriptionAggregateQueue,
   PrescriptionDetail,
   ProductSearchResponse,
   ProductSummary,
   PurchaseOrder,
+  PurchasingReport,
   Sale,
+  SalesReport,
   StockMovement,
   Supplier,
   UserAccountDto,
@@ -145,16 +148,23 @@ export const pharmacyApi = {
     }),
 
   // Reports & Admin
-  getInventoryReport: () => apiFetch<Record<string, unknown>>('/reports/inventory'),
-  getPurchasingReport: (from = '', to = '') => {
-    const params = new URLSearchParams(); if (from) params.set('from', from); if (to) params.set('to', to);
+  getInventoryReport: () => apiFetch<InventoryReport>('/reports/inventory'),
+  getPurchasingReport: (from = '', to = '', options: { details?: boolean; supplierId?: string } = {}) => {
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    if (options.details) params.set('details', 'true');
+    if (options.supplierId) params.set('supplierId', options.supplierId);
     const query = params.toString();
-    return apiFetch<Record<string, unknown>>(`/reports/purchasing${query ? `?${query}` : ''}`);
+    return apiFetch<PurchasingReport>(`/reports/purchasing${query ? `?${query}` : ''}`);
   },
-  getSalesReport: (from = '', to = '') => {
-    const params = new URLSearchParams(); if (from) params.set('from', from); if (to) params.set('to', to);
+  getSalesReport: (from = '', to = '', options: { details?: boolean } = {}) => {
+    const params = new URLSearchParams();
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    if (options.details) params.set('details', 'true');
     const query = params.toString();
-    return apiFetch<Record<string, unknown>>(`/reports/sales${query ? `?${query}` : ''}`);
+    return apiFetch<SalesReport>(`/reports/sales${query ? `?${query}` : ''}`);
   },
   getPrescriptionWorkQueueReport: () => apiFetch<PrescriptionAggregateQueue>('/reports/prescription-work-queue'),
   listUsers: () => apiFetch<UserAccountDto[]>('/users'),

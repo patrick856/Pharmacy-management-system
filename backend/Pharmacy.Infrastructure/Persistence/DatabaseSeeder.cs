@@ -14,8 +14,28 @@ public static class DatabaseSeeder
 {
     public static async Task SeedAsync(PharmacyDbContext db, IPasswordService passwords, CancellationToken ct = default)
     {
-        if (await db.Roles.AnyAsync(ct)) return;
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (db.Database.IsSqlServer())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                DECLARE @result int;
+                EXEC @result = sp_getapplock @Resource = N'Pharmacy.DemoSeed',
+                    @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 60000;
+                IF @result < 0 THROW 50000, 'Could not acquire the demo seed lock.', 1;
+                """, ct);
+        }
 
+        if (!await db.Roles.AnyAsync(ct))
+        {
+            await SeedInitialDemoAsync(db, passwords, ct);
+        }
+
+        await DemoMedicineCatalog.SeedAsync(db, ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    private static async Task SeedInitialDemoAsync(PharmacyDbContext db, IPasswordService passwords, CancellationToken ct)
+    {
         var now = DateTime.UtcNow;
         var today = CairoClock.TodayInCairo();
 

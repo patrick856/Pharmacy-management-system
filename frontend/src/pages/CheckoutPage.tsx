@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ConfirmDialog } from '../components/Modal';
 import { StatusBadge } from '../components/StatusBadge';
 import { ApiClientError } from '../services/apiClient';
 import { pharmacyApi } from '../services/pharmacyApi';
@@ -16,6 +17,7 @@ export function CheckoutPage() {
   const [basket, setBasket] = useState<BasketItem[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card'>('cash');
   const [submitting, setSubmitting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [completedSale, setCompletedSale] = useState<Sale | null>(null);
 
@@ -39,11 +41,13 @@ export function CheckoutPage() {
 
   const estimatedTotal = basket.reduce((sum, i) => sum + Number(i.product.salePrice) * Number(i.quantity || 0), 0);
 
-  async function handleCheckout() {
+  function handleCheckout() {
     if (basket.length === 0) return;
-    if (!window.confirm(`Confirm atomic checkout for ${formatEgp(estimatedTotal)} via ${paymentMethod}? Stock will be allocated automatically using FEFO.`)) {
-      return;
-    }
+    setConfirmOpen(true);
+  }
+
+  async function confirmCheckout() {
+    if (basket.length === 0) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -57,7 +61,9 @@ export function CheckoutPage() {
       );
       setCompletedSale(res.data);
       setBasket([]);
+      setConfirmOpen(false);
     } catch (err) {
+      setConfirmOpen(false);
       setError(err instanceof ApiClientError ? err.message : 'Checkout failed. No partial sale or stock change was committed.');
     } finally {
       setSubmitting(false);
@@ -125,7 +131,7 @@ export function CheckoutPage() {
               <tbody>
                 {results.map((p) => (
                   <tr key={p.id}>
-                    <td><strong>{p.brandName}</strong> {p.strength} {p.dosageForm}</td>
+                    <td><strong>{p.brandName}</strong> {[p.strength, p.dosageForm, p.packSize].filter(Boolean).join(' · ')}</td>
                     <td>{formatEgp(p.salePrice)}</td>
                     <td>{p.saleableQuantity} {p.unitOfMeasure}</td>
                     <td><StatusBadge status={p.availability} /></td>
@@ -155,7 +161,7 @@ export function CheckoutPage() {
               <tbody>
                 {basket.map((item) => (
                   <tr key={item.product.id}>
-                    <td>{item.product.brandName} {item.product.strength}</td>
+                    <td>{[item.product.brandName, item.product.strength, item.product.dosageForm, item.product.packSize].filter(Boolean).join(' · ')}</td>
                     <td>
                       <input
                         aria-label={`Quantity for ${item.product.brandName}`}
@@ -192,13 +198,33 @@ export function CheckoutPage() {
               <div>
                 <strong>Estimated Total (backend authoritative, no tax/discount): {formatEgp(estimatedTotal)}</strong>
               </div>
-              <button type="button" className="btn btn-primary" disabled={submitting} onClick={() => void handleCheckout()}>
+              <button type="button" className="btn btn-primary" disabled={submitting} onClick={handleCheckout}>
                 {submitting ? 'Processing...' : 'Complete Atomic Checkout'}
               </button>
             </div>
           </>
         )}
       </div>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Confirm Atomic Checkout"
+        confirmLabel="Confirm & Complete Sale"
+        busy={submitting}
+        onCancel={() => setConfirmOpen(false)}
+        onConfirm={() => void confirmCheckout()}
+        message={
+          <div>
+            <p style={{ marginTop: 0 }}>
+              Complete sale for <strong>{basket.length}</strong> item{basket.length === 1 ? '' : 's'} totaling{' '}
+              <strong>{formatEgp(estimatedTotal)}</strong> via <strong>{paymentMethod.toUpperCase()}</strong>?
+            </p>
+            <p style={{ marginBottom: 0, color: 'var(--color-text-muted)', fontSize: '0.88rem' }}>
+              Stock will be allocated automatically in a single atomic transaction using FEFO (First-Expired, First-Out).
+            </p>
+          </div>
+        }
+      />
     </div>
   );
 }

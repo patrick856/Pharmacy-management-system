@@ -25,6 +25,11 @@ function ProtectedRoutes() {
   return <Layout />;
 }
 
+function AdminBatchesRoute() {
+  const { user } = useAuth();
+  return user?.role === 'Admin' ? <BatchesPage /> : <Navigate to="/" replace />;
+}
+
 export function App() {
   return (
     <AuthProvider>
@@ -38,7 +43,7 @@ export function App() {
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/sales" element={<SalesPage />} />
             <Route path="/prescriptions" element={<PrescriptionsPage />} />
-            <Route path="/batches" element={<BatchesPage />} />
+            <Route path="/batches" element={<AdminBatchesRoute />} />
             <Route path="/reports/:kind" element={<ReportDetailPage />} />
             <Route path="/suppliers" element={<SuppliersPage />} />
             <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />

@@ -15,7 +15,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/checkout', label: 'Checkout (POS)', roles: ['Pharmacist'] },
   { to: '/sales', label: 'Sales & Returns', roles: ['Admin', 'Pharmacist'] },
   { to: '/prescriptions', label: 'Prescription Queue', roles: ['Admin', 'Pharmacist'] },
-  { to: '/batches', label: 'Batches & Movements', roles: ['Admin', 'Pharmacist'] },
+  { to: '/batches', label: 'Batches & Movements', roles: ['Admin'] },
   { to: '/suppliers', label: 'Suppliers', roles: ['Admin', 'Pharmacist'] },
   { to: '/purchase-orders', label: 'Purchase Orders & Receiving', roles: ['Admin', 'Pharmacist'] },
   { to: '/reports', label: 'Reports', roles: ['Admin', 'Pharmacist'] },

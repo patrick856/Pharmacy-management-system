@@ -114,13 +114,13 @@ public sealed class GoodsReceiptsController : ControllerBase
 
 [ApiController]
 [Route("api/v1/batches")]
+[Authorize(Policy = "AdminOnly")]
 public sealed class BatchesController : ControllerBase
 {
     private readonly InventoryService _service;
     public BatchesController(InventoryService service) => _service = service;
 
     [HttpGet]
-    [Authorize(Policy = "AnyRole")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<BatchDto>>>> List(
         [FromQuery] long? productId, [FromQuery] string? status, [FromQuery] string? lot, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
@@ -129,32 +129,26 @@ public sealed class BatchesController : ControllerBase
     }
 
     [HttpGet("{batchId:long}")]
-    [Authorize(Policy = "AnyRole")]
     public async Task<ActionResult<ApiResponse<BatchDto>>> Get(long batchId, CancellationToken ct) =>
         Ok(new ApiResponse<BatchDto>(await _service.GetBatchAsync(batchId, User.GetUserRole(), ct)));
 
     [HttpGet("{batchId:long}/movements")]
-    [Authorize(Policy = "AnyRole")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<StockMovementDto>>>> Movements(long batchId, CancellationToken ct) =>
         Ok(new ApiResponse<IReadOnlyList<StockMovementDto>>(await _service.GetMovementsAsync(batchId, ct)));
 
     [HttpPost("{batchId:long}/quarantine")]
-    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<BatchDto>>> Quarantine(long batchId, [FromBody] BatchActionReasonRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<BatchDto>(await _service.QuarantineBatchAsync(batchId, req.Reason, User.GetUserId(), ct)));
 
     [HttpPost("{batchId:long}/release-request")]
-    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<BatchDto>>> ReleaseRequest(long batchId, [FromBody] BatchActionReasonRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<BatchDto>(await _service.RequestReleaseAsync(batchId, req.Reason, User.GetUserId(), ct)));
 
     [HttpPost("{batchId:long}/approve-release")]
-    [Authorize(Policy = "AdminOnly")]
     public async Task<ActionResult<ApiResponse<BatchDto>>> ApproveRelease(long batchId, [FromBody] BatchActionReasonRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<BatchDto>(await _service.ApproveReleaseAsync(batchId, req.Reason, User.GetUserId(), ct)));
 
     [HttpPost("{batchId:long}/reject-release")]
-    [Authorize(Policy = "AdminOnly")]
     public async Task<ActionResult<ApiResponse<BatchDto>>> RejectRelease(long batchId, [FromBody] BatchActionReasonRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<BatchDto>(await _service.RejectReleaseAsync(batchId, req.Reason, User.GetUserId(), ct)));
 }
@@ -167,7 +161,7 @@ public sealed class StockAdjustmentsController : ControllerBase
     public StockAdjustmentsController(InventoryService service) => _service = service;
 
     [HttpPost]
-    [Authorize(Policy = "PharmacistOnly")]
+    [Authorize(Policy = "AdminOnly")]
     public async Task<ActionResult<ApiResponse<StockMovementDto>>> Create([FromBody] CreateStockAdjustmentRequest req, CancellationToken ct) =>
         StatusCode(201, new ApiResponse<StockMovementDto>(await _service.RecordAdjustmentAsync(req, User.GetUserId(), ct)));
 }

@@ -3,6 +3,9 @@
     <RootNamespace>Pharmacy.Infrastructure</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\..\database\seed\03_demo_medicines.txt">
+      <LogicalName>Pharmacy.Infrastructure.Persistence.DemoMedicines.txt</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="..\..\database\seed\01_schema_sqlserver2025.sql">
       <LogicalName>Pharmacy.Infrastructure.Persistence.InitialSchema.sql</LogicalName>
     </EmbeddedResource>
