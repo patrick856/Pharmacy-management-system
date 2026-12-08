@@ -9,32 +9,35 @@ namespace Pharmacy.Infrastructure.Persistence;
 
 internal static class DemoMedicineCatalog
 {
+    private const int TargetIndexKeys = 15_000;
     private const string CodePrefix = "MED-DEMO-";
     private const string BarcodePrefix = "DEMO-";
     private const string ResourceName = "Pharmacy.Infrastructure.Persistence.DemoMedicines.txt";
 
     internal static async Task SeedAsync(PharmacyDbContext db, CancellationToken ct)
     {
-        var existing = await db.Products.AsNoTracking()
-            .Where(p => p.ProductCode.StartsWith(CodePrefix)
-                || (p.Barcode != null && p.Barcode.StartsWith(BarcodePrefix)))
-            .Select(p => new { p.ProductId, p.ProductCode, p.Barcode, p.SalePrice, p.IsActive, HasBatches = p.Batches.Any() })
-            .ToListAsync(ct);
-        var productsByCode = existing.ToDictionary(p => p.ProductCode, StringComparer.OrdinalIgnoreCase);
-        var barcodes = existing.Select(p => p.Barcode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var products = await db.Products.Include(product => product.Aliases).ToListAsync(ct);
+        var byCode = products.ToDictionary(product => product.ProductCode, StringComparer.OrdinalIgnoreCase);
+        var barcodes = products.Select(product => product.Barcode).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var actorId = await db.UserAccounts.AsNoTracking()
-            .Where(u => u.Username == "demo.admin")
-            .Select(u => (long?)u.UserId)
+            .Where(user => user.Username == "demo.admin")
+            .Select(user => (long?)user.UserId)
             .SingleOrDefaultAsync(ct);
+        var stockedProducts = actorId.HasValue
+            ? (await db.Batches.Select(batch => batch.ProductId).Distinct().ToListAsync(ct)).ToHashSet()
+            : new HashSet<long>();
         var supplierIds = await db.Suppliers.AsNoTracking()
-            .Where(s => s.Email == "orders@nilevalley-demo.local" || s.Email == "supply@redseamed-demo.local")
-            .OrderBy(s => s.SupplierId)
-            .Select(s => s.SupplierId)
+            .Where(supplier => supplier.Email == "orders@nilevalley-demo.local" || supplier.Email == "supply@redseamed-demo.local")
+            .OrderBy(supplier => supplier.SupplierId)
+            .Select(supplier => supplier.SupplierId)
             .ToListAsync(ct);
 
         var now = DateTime.UtcNow;
-        var today = CairoClock.TodayInCairo();
+        var today = CairoClock.DateInCairo(now);
+        var retained = new HashSet<Product>();
+        var strengthsByName = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+
         using var resource = typeof(DemoMedicineCatalog).Assembly.GetManifestResourceStream(ResourceName)
             ?? throw new InvalidOperationException($"Missing seed resource {ResourceName}.");
         using var reader = new StreamReader(resource);
@@ -43,93 +46,146 @@ internal static class DemoMedicineCatalog
         {
             if (string.IsNullOrWhiteSpace(line) || line.StartsWith('#')) continue;
 
-            if (line.Split('|', StringSplitOptions.TrimEntries) is not [var genericName, var demoClass, var dosageForm, var strengths])
-            {
-                throw new InvalidOperationException($"Invalid demo medicine entry: {line}.");
-            }
+            if (line.Split('|', StringSplitOptions.TrimEntries) is not [var name, var demoClass, var form, var strengths])
+                throw new InvalidOperationException($"Invalid seed medicine entry: {line}.");
 
             var prescriptionClass = demoClass switch
             {
                 "OTC" => PrescriptionClasses.Otc,
                 "Rx" => PrescriptionClasses.PrescriptionOnly,
-                _ => throw new InvalidOperationException($"Unknown demo prescription class: {demoClass}.")
+                _ => throw new InvalidOperationException($"Unknown seed prescription class: {demoClass}.")
             };
-            var packs = PacksFor(dosageForm);
+            var packs = PacksFor(form);
+            var nameKey = KeyNormalizer.Normalize(name);
+            if (!strengthsByName.TryGetValue(nameKey, out var selectedStrengths))
+                strengthsByName[nameKey] = selectedStrengths = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var strength in strengths.Split(';', StringSplitOptions.TrimEntries))
             {
+                var strengthKey = KeyNormalizer.Normalize(strength);
+                var keep = selectedStrengths.Count < 3 && selectedStrengths.Add(strengthKey);
                 for (var packIndex = 0; packIndex < packs.Length; packIndex++)
                 {
                     var pack = packs[packIndex];
-                    var key = KeyNormalizer.Normalize($"{genericName}|{strength}|{dosageForm}|{pack}");
-                    var hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));
+                    var hash = MedicineHash(name, strength, form, pack);
                     var identifier = Convert.ToHexString(hash.AsSpan(0, 10));
-                    var code = CodePrefix + identifier;
-                    var barcode = BarcodePrefix + identifier;
-                    // Keep the original lead packs at their normal stock level and sample low stock from the other sizes.
-                    var lowStock = packIndex != 0 && hash[15] < 16;
-
-                    if (productsByCode.TryGetValue(code, out var existingProduct))
+                    if (keep && packIndex == 0)
                     {
-                        if (actorId is long existingStockActorId && existingProduct.IsActive && !existingProduct.HasBatches
-                            && string.Equals(existingProduct.Barcode, barcode, StringComparison.OrdinalIgnoreCase))
-                        {
-                            var batch = MakeOpeningBatch(code, hash, existingProduct.SalePrice, lowStock, existingStockActorId);
-                            batch.ProductId = existingProduct.ProductId;
-                            db.Batches.Add(batch);
-                        }
-                        continue;
+                        AddOrStock(name, strength, form, pack, prescriptionClass, hash, identifier);
                     }
-
-                    if (!barcodes.Add(barcode)) continue;
-
-                    var price = 25m + hash[10] % 25 + packIndex * 25m + (hash[11] % 4) * 0.25m;
-                    var product = new Product
+                    else if (byCode.TryGetValue(CodePrefix + identifier, out var surplus)
+                        && string.Equals(surplus.Barcode, BarcodePrefix + identifier, StringComparison.OrdinalIgnoreCase)
+                        && KeyNormalizer.Normalize(surplus.BrandName) == nameKey
+                        && KeyNormalizer.Normalize(surplus.GenericName) == nameKey
+                        && surplus.Strength == strength && surplus.DosageForm == form && surplus.PackSize == pack
+                        && surplus.IsActive && !retained.Contains(surplus))
                     {
-                        ProductCode = code,
-                        Barcode = barcode,
-                        BrandName = genericName,
-                        GenericName = genericName,
-                        Strength = strength,
-                        DosageForm = dosageForm,
-                        PackSize = pack,
-                        UnitOfMeasure = UnitsOfMeasure.Pack,
-                        Manufacturer = "Pharma Labs",
-                        Category = ProductCategories.Medicine,
-                        PrescriptionClass = prescriptionClass,
-                        SalePrice = price,
-                        CurrencyCode = CurrencyCodes.Egp,
-                        IsActive = true,
-                        CreatedAt = now,
-                        UpdatedAt = now
-                    };
-                    var alias = $"{genericName} {strength} {dosageForm} {pack}";
-                    product.Aliases.Add(new ProductAlias { AliasText = alias, NormalizedAlias = KeyNormalizer.Normalize(alias) });
-
-                    if (actorId is long userId)
-                    {
-                        product.Batches.Add(MakeOpeningBatch(code, hash, price, lowStock, userId));
+                        // Retire only matching starter SKUs while preserving stock and historical references.
+                        surplus.IsActive = false;
+                        surplus.UpdatedAt = now;
                     }
-
-                    db.Products.Add(product);
                 }
             }
         }
 
+        var active = products.Concat(retained).Where(product => product.IsActive).Distinct().ToArray();
+        var keys = active.SelectMany(IndexKeys).ToHashSet(StringComparer.Ordinal);
+        var names = active.Select(product => KeyNormalizer.Normalize(product.BrandName)).ToHashSet(StringComparer.Ordinal);
+        foreach (var name in SyntheticNames())
+        {
+            if (keys.Count >= TargetIndexKeys) break;
+            if (!names.Add(KeyNormalizer.Normalize(name))) continue;
+
+            const string pack = "10 tablets";
+            // Use fewer optional search terms for the last fixture when fewer than four keys remain.
+            var remaining = TargetIndexKeys - keys.Count;
+            var form = remaining >= 2 ? "tablet" : null;
+            var strength = remaining >= 3 ? "10 mg" : null;
+            var hash = MedicineHash(name, strength, form, pack);
+            var identifier = Convert.ToHexString(hash.AsSpan(0, 10));
+            var added = AddOrStock(name, strength, form, pack, PrescriptionClasses.PrescriptionOnly, hash, identifier,
+                includeAlias: remaining >= 4);
+            if (added?.IsActive == true) keys.UnionWith(IndexKeys(added));
+        }
+
+        // A catalogue may already meet the key target when an administrator is first added.
+        // Backfill previously generated products that are still active and have no opening batch.
+        foreach (var product in products.Where(product => product.IsActive
+            && product.ProductCode.StartsWith(CodePrefix, StringComparison.Ordinal)
+            && string.Equals(product.Barcode, BarcodePrefix + product.ProductCode[CodePrefix.Length..], StringComparison.OrdinalIgnoreCase)))
+        {
+            var hash = MedicineHash(product.GenericName ?? product.BrandName, product.Strength, product.DosageForm, product.PackSize);
+            if (product.ProductCode == CodePrefix + Convert.ToHexString(hash.AsSpan(0, 10))) StockExisting(product, hash);
+        }
+
         await db.SaveChangesAsync(ct);
 
-        Batch MakeOpeningBatch(string code, byte[] hash, decimal price, bool lowStock, long userId)
+        Product? AddOrStock(string name, string? strength, string? form, string pack, string prescriptionClass,
+            byte[] hash, string identifier, bool includeAlias = true)
         {
-            var quantity = lowStock ? 1m + hash[12] % 8 : 12m + hash[12] % 49;
+            var code = CodePrefix + identifier;
+            if (byCode.TryGetValue(code, out var product))
+            {
+                retained.Add(product);
+                return product;
+            }
+
+            var barcode = BarcodePrefix + identifier;
+            if (!barcodes.Add(barcode)) return null;
+
+            product = new Product
+            {
+                ProductCode = code,
+                Barcode = barcode,
+                BrandName = name,
+                GenericName = name,
+                Strength = strength,
+                DosageForm = form,
+                PackSize = pack,
+                UnitOfMeasure = UnitsOfMeasure.Pack,
+                Manufacturer = "Pharma Labs",
+                Category = ProductCategories.Medicine,
+                PrescriptionClass = prescriptionClass,
+                SalePrice = 25m + hash[10] % 25 + (hash[11] % 4) * 0.25m,
+                CurrencyCode = CurrencyCodes.Egp,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            };
+            if (includeAlias)
+            {
+                var alias = $"{name} {strength} {form} {pack}";
+                product.Aliases.Add(new ProductAlias { AliasText = alias, NormalizedAlias = KeyNormalizer.Normalize(alias) });
+            }
+            if (actorId is long userId) product.Batches.Add(MakeOpeningBatch(product, hash, userId));
+
+            byCode.Add(code, product);
+            db.Products.Add(product);
+            retained.Add(product);
+            return product;
+        }
+
+        void StockExisting(Product product, byte[] hash)
+        {
+            if (actorId is not long userId || !stockedProducts.Add(product.ProductId)) return;
+
+            var batch = MakeOpeningBatch(product, hash, userId);
+            batch.ProductId = product.ProductId;
+            db.Batches.Add(batch);
+        }
+
+        Batch MakeOpeningBatch(Product product, byte[] hash, long userId)
+        {
+            var quantity = hash[15] < 13 ? 1m + hash[12] % 8 : 12m + hash[12] % 49;
             var batch = new Batch
             {
                 SupplierId = supplierIds.Count == 0 ? null : supplierIds[hash[13] % supplierIds.Count],
-                LotNumber = $"LOT-{code[CodePrefix.Length..]}",
+                LotNumber = $"LOT-{product.ProductCode[CodePrefix.Length..]}",
                 ReceivedDate = today,
                 ExpiryDate = today.AddDays(180 + hash[14]),
                 QuantityReceived = quantity,
                 QuantityAvailable = quantity,
-                UnitCost = decimal.Round(price * 0.65m, 2),
+                UnitCost = decimal.Round(product.SalePrice * 0.65m, 2),
                 Status = BatchStatuses.Available,
                 CreatedAt = now
             };
@@ -141,10 +197,33 @@ internal static class DemoMedicineCatalog
                 Reason = "Opening stock receipt",
                 OccurredAt = now,
                 SourceType = "seed",
-                SourceId = code
+                SourceId = product.ProductCode
             });
             return batch;
         }
+    }
+
+    private static byte[] MedicineHash(string name, string? strength, string? form, string? pack) =>
+        SHA256.HashData(Encoding.UTF8.GetBytes(KeyNormalizer.Normalize($"{name}|{strength}|{form}|{pack}")));
+
+    private static IEnumerable<string> IndexKeys(Product product) =>
+        KeyNormalizer.BuildProductKeys(product.BrandName, product.GenericName, product.Strength, product.DosageForm,
+            product.Aliases.Select(alias => alias.AliasText));
+
+    private static IEnumerable<string> SyntheticNames()
+    {
+        // These constructed names are catalogue fixtures, not sourced drug names.
+        string[] starts = ["Avel", "Beral", "Cenor", "Delan", "Evir", "Falen", "Gavor", "Henal",
+            "Ibero", "Jovar", "Keral", "Liven", "Marel", "Noval", "Ovar", "Pelor",
+            "Quaren", "Roval", "Saren", "Taver", "Ulen", "Varen", "Weral", "Xavor", "Yoren", "Zeval"];
+        string[] links = ["be", "di", "fa", "ge", "ha", "jo", "ke", "li", "ma", "na", "pe", "ri",
+            "si", "ta", "vo", "we", "za", "chi", "dra", "fle", "kri", "plo", "sve", "tre"];
+        string[] endings = ["dalen", "fenor", "goven", "karin", "lavan", "melor", "naril", "sovel"];
+
+        foreach (var ending in endings)
+        foreach (var link in links)
+        foreach (var start in starts)
+            yield return start + link + ending;
     }
 
     private static string[] PacksFor(string dosageForm) => dosageForm switch
