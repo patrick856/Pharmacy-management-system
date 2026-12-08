@@ -31,6 +31,7 @@ public static class DatabaseSeeder
         }
 
         await DemoMedicineCatalog.SeedAsync(db, ct);
+        await RecentSalesSeed.SeedAsync(db, ct);
         await transaction.CommitAsync(ct);
     }
 

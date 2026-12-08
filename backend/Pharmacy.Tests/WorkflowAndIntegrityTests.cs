@@ -23,6 +23,42 @@ public sealed class WorkflowAndIntegrityTests
     }
 
     [Fact]
+    public async Task RecentSalesSeed_CoversFourteenDaysAndKeepsBalancesOnRestart()
+    {
+        await using var db = CreateInMemoryDb();
+        var passwords = new PasswordService();
+        await DatabaseSeeder.SeedAsync(db, passwords);
+
+        var sales = await db.Sales.Include(sale => sale.Payment)
+            .Include(sale => sale.Lines).ThenInclude(line => line.Allocations).ThenInclude(allocation => allocation.StockMovement)
+            .ToListAsync();
+        Assert.Equal(14, sales.Select(sale => CairoClock.DateInCairo(sale.CreatedAt)).Distinct().Count());
+        Assert.All(sales, sale =>
+        {
+            Assert.Equal(sale.GrandTotal, sale.Payment.Amount);
+            Assert.Equal(sale.GrandTotal, sale.Lines.Sum(line => line.LineTotal));
+            Assert.All(sale.Lines, line =>
+            {
+                var allocation = Assert.Single(line.Allocations);
+                Assert.Equal(line.Quantity, allocation.QuantityAllocated);
+                Assert.Equal(-line.Quantity, allocation.StockMovement.QuantityDelta);
+            });
+        });
+
+        var historicalBatches = await db.Batches.Where(batch => batch.LotNumber.StartsWith("HISTORY-"))
+            .Include(batch => batch.StockMovements).ToListAsync();
+        Assert.NotEmpty(historicalBatches);
+        Assert.All(historicalBatches, batch =>
+        {
+            Assert.Equal(0m, batch.QuantityAvailable);
+            Assert.Equal(0m, batch.StockMovements.Sum(movement => movement.QuantityDelta));
+        });
+
+        await DatabaseSeeder.SeedAsync(db, passwords);
+        Assert.Equal(sales.Count, await db.Sales.CountAsync());
+    }
+
+    [Fact]
     public async Task MedicineSeed_UpgradesInitializedDatabaseAndPreservesStockOnRestart()
     {
         await using var db = CreateInMemoryDb();
