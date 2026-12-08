@@ -120,6 +120,7 @@ public sealed class ProductService
 
         int total = await q.CountAsync(ct);
         var items = await q.OrderBy(p => p.BrandName).ThenBy(p => p.Strength)
+            .ThenBy(p => p.ProductId)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
 
         var today = CairoClock.TodayInCairo();

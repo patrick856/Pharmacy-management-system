@@ -6,6 +6,7 @@ import { BatchesPage } from '../pages/BatchesPage';
 import { DashboardPage } from '../pages/DashboardPage';
 import { PrescriptionsPage } from '../pages/PrescriptionsPage';
 import { ProductDetailPage } from '../pages/ProductDetailPage';
+import { ProductSearchPage } from '../pages/ProductSearchPage';
 import { PurchaseOrdersPage } from '../pages/PurchaseOrdersPage';
 import { SalesPage } from '../pages/SalesPage';
 import { SuppliersPage } from '../pages/SuppliersPage';
@@ -248,6 +249,38 @@ describe('Redesigned Pages Across Roles', () => {
     const chart = screen.getByRole('list', { name: 'Daily net sales' });
     expect(within(chart).getAllByRole('listitem')).toHaveLength(14);
     expect(within(chart).getByLabelText('14 Dec: 0.00 EGP')).toBeInTheDocument();
+  });
+
+  it('browses numbered catalogue pages and returns to page one when the category changes', async () => {
+    vi.mocked(pharmacyApi.listProducts).mockImplementation(async (category = '', page = 1) => ({
+      data: [{
+        id: String(page), productCode: 'MED-' + page, brandName: 'Catalogue Product ' + page,
+        category: 'medicine', unitOfMeasure: 'pack', prescriptionClass: 'OTC', salePrice: '50.00',
+        currencyCode: 'EGP', isActive: true, saleableQuantity: '20', availability: 'in_stock', aliases: [],
+      }],
+      meta: { page, pageSize: 50, totalItems: category ? 1 : 210 },
+    }));
+    render(<MemoryRouter><ProductSearchPage /></MemoryRouter>);
+
+    expect(await screen.findByText('Catalogue Product 1')).toBeInTheDocument();
+    const pagination = within(screen.getByRole('navigation', { name: 'Catalogue pagination' }));
+    expect(pagination.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+    fireEvent.click(pagination.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('Catalogue Product 2')).toBeInTheDocument();
+    fireEvent.click(pagination.getByRole('button', { name: 'Page 5' }));
+    expect(await screen.findByText('Catalogue Product 5')).toBeInTheDocument();
+    expect(pagination.getByRole('button', { name: 'Page 5' })).toHaveAttribute('aria-current', 'page');
+    expect(pagination.getByRole('button', { name: 'Next page' })).toBeDisabled();
+    fireEvent.click(pagination.getByRole('button', { name: 'Previous page' }));
+    expect(await screen.findByText('Catalogue Product 4')).toBeInTheDocument();
+    fireEvent.click(pagination.getByRole('button', { name: 'Page 1' }));
+    expect(await screen.findByText('Catalogue Product 1')).toBeInTheDocument();
+    fireEvent.click(pagination.getByRole('button', { name: 'Page 5' }));
+    expect(await screen.findByText('Catalogue Product 5')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'medicine' } });
+    expect(await screen.findByText('Catalogue Product 1')).toBeInTheDocument();
+    expect(pharmacyApi.listProducts).toHaveBeenLastCalledWith('medicine', 1);
+    expect(screen.queryByRole('navigation', { name: 'Catalogue pagination' })).not.toBeInTheDocument();
   });
 
   it('lets Admin edit and save an existing product', async () => {

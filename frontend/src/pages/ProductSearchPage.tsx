@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { EmptyState, PageHeader, SectionCard, StatCard } from '../components/PageUI';
+import { EmptyState, LoadingSkeleton, PageHeader, SectionCard, StatCard } from '../components/PageUI';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { pharmacyApi } from '../services/pharmacyApi';
@@ -17,13 +17,40 @@ export function ProductSearchPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchResult, setSearchResult] = useState<ProductSearchResponse | null>(null);
   const [catalogue, setCatalogue] = useState<ProductSummary[]>([]);
+  const [cataloguePage, setCataloguePage] = useState(1);
+  const [cataloguePages, setCataloguePages] = useState(1);
+  const [catalogueTotal, setCatalogueTotal] = useState(0);
+  const [catalogueLoading, setCatalogueLoading] = useState(true);
+  const [catalogueError, setCatalogueError] = useState<string | null>(null);
+  const [catalogueRetry, setCatalogueRetry] = useState(0);
   const [benchmark, setBenchmark] = useState<Array<{
     inputOrder: string; datasetSize: number; treeHeight: number; isBalanced: boolean; averageComparisons: number; maxComparisons: number;
   }> | null>(null);
 
   useEffect(() => {
-    pharmacyApi.listProducts().then((r) => setCatalogue(r.data)).catch(() => {});
-  }, []);
+    let active = true;
+    setCatalogueLoading(true);
+    setCatalogueError(null);
+    pharmacyApi.listProducts(category, cataloguePage)
+      .then(({ data, meta }) => {
+        if (!active) return;
+        const lastPage = meta ? Math.max(1, Math.ceil(meta.totalItems / meta.pageSize)) : 1;
+        setCataloguePages(lastPage);
+        setCatalogueTotal(meta?.totalItems ?? data.length);
+        if (cataloguePage > lastPage) {
+          setCataloguePage(lastPage);
+          return;
+        }
+        setCatalogue(data);
+        setCatalogueLoading(false);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setCatalogueError(err instanceof Error ? err.message : 'Could not load the catalogue.');
+        setCatalogueLoading(false);
+      });
+    return () => { active = false; };
+  }, [category, cataloguePage, catalogueRetry]);
 
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -47,6 +74,9 @@ export function ProductSearchPage() {
 
   const displayed = searchResult ? searchResult.items : catalogue;
   const inStockCount = displayed.filter((p) => p.availability === 'in_stock').length;
+  const pageNumbers = [...new Set([1, cataloguePage - 1, cataloguePage, cataloguePage + 1, cataloguePages])]
+    .filter((page) => page >= 1 && page <= cataloguePages)
+    .sort((a, b) => a - b);
 
   return (
     <div className={pageStyles.page}>
@@ -87,7 +117,10 @@ export function ProductSearchPage() {
           </div>
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="search-cat">Category</label>
-            <select id="search-cat" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <select id="search-cat" value={category} onChange={(e) => {
+              setCategory(e.target.value);
+              setCataloguePage(1);
+            }}>
               <option value="">All categories</option>
               <option value="medicine">medicine</option>
               <option value="medical_supply">medical_supply</option>
@@ -178,10 +211,17 @@ export function ProductSearchPage() {
 
       <SectionCard
         title={searchResult ? 'Search Results' : 'Active Catalogue'}
-        count={displayed.length}
+        count={searchResult ? displayed.length : catalogueTotal}
         countTone={inStockCount > 0 ? 'ok' : undefined}
       >
-        {displayed.length === 0 ? (
+        {!searchResult && catalogueLoading ? (
+          <LoadingSkeleton cards={0} />
+        ) : !searchResult && catalogueError ? (
+          <div className="row-actions">
+            <div className="alert alert-error" role="alert">{catalogueError}</div>
+            <button type="button" className="btn" onClick={() => setCatalogueRetry((value) => value + 1)}>Retry</button>
+          </div>
+        ) : displayed.length === 0 ? (
           <EmptyState
             symbol="⌕"
             title="No matching products found"
@@ -218,6 +258,23 @@ export function ProductSearchPage() {
               </tbody>
             </table>
           </div>
+        )}
+        {!searchResult && cataloguePages > 1 && (
+          <nav className="row-actions" aria-label="Catalogue pagination">
+            <button type="button" className="btn" aria-label="Previous page"
+              disabled={catalogueLoading || cataloguePage === 1} onClick={() => setCataloguePage(cataloguePage - 1)}>‹</button>
+            {pageNumbers.map((page, index) => (
+              <React.Fragment key={page}>
+                {index > 0 && page > pageNumbers[index - 1] + 1 && <span aria-hidden="true">…</span>}
+                <button type="button" className={page === cataloguePage ? 'btn btn-primary' : 'btn'}
+                  aria-label={`Page ${page}`} aria-current={page === cataloguePage ? 'page' : undefined}
+                  disabled={catalogueLoading || page === cataloguePage}
+                  onClick={() => setCataloguePage(page)}>{page}</button>
+              </React.Fragment>
+            ))}
+            <button type="button" className="btn" aria-label="Next page"
+              disabled={catalogueLoading || cataloguePage >= cataloguePages} onClick={() => setCataloguePage(cataloguePage + 1)}>›</button>
+          </nav>
         )}
       </SectionCard>
     </div>
