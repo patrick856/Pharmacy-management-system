@@ -52,6 +52,14 @@ npm run dev
 
 Frontend runs on `http://localhost:5173` and proxies `/api/v1` to the backend (same-origin cookie session).
 
+## Hosting the frontend and API separately
+
+Build the frontend with `npm run build` from `frontend` and deploy `frontend/dist`. The build reads `VITE_API_URL` from `frontend/.env.production` and sends both API and antiforgery requests to that HTTPS address.
+
+On Vercel, set the project's Root Directory to `frontend`. The `vercel.json` in that directory serves the React app when someone opens or refreshes a route such as `/login`.
+
+If the frontend has a different origin from the API, set `Pharmacy__FrontendOrigin` on the API host to the frontend's HTTPS origin, for example `https://pharmacy.example.com`, then restart the API. If the sites are on unrelated domains and the browser blocks third-party cookies, use a same-site domain setup or serve the API through a same-origin reverse proxy.
+
 ## Fictional Demo Accounts (Development Only)
 
 When `Pharmacy:SeedDemoData=true`, `DatabaseSeeder` creates strictly fictional staff accounts:

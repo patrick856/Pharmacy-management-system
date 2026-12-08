@@ -1,5 +1,7 @@
 import type { ApiErrorDetail, ApiResponse } from '../types/api';
 
+const apiBase = `${(import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')}/api/v1`;
+
 export class ApiClientError extends Error {
   status: number;
   code: string;
@@ -18,7 +20,7 @@ let cachedCsrfToken: string | null = null;
 async function ensureCsrfToken(): Promise<string | null> {
   if (cachedCsrfToken) return cachedCsrfToken;
   try {
-    const res = await fetch('/api/v1/auth/antiforgery', { credentials: 'include' });
+    const res = await fetch(`${apiBase}/auth/antiforgery`, { credentials: 'include' });
     if (res.ok) {
       const body = (await res.json()) as ApiResponse<{ token: string }>;
       cachedCsrfToken = body.data.token;
@@ -46,7 +48,7 @@ export async function apiFetch<T>(
     if (token) headers.set('X-CSRF-TOKEN', token);
   }
 
-  const res = await fetch(`/api/v1${path}`, {
+  const res = await fetch(`${apiBase}${path}`, {
     ...options,
     method,
     headers,

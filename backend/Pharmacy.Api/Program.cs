@@ -13,6 +13,33 @@ using Pharmacy.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
+const string frontendCorsPolicy = "HostedFrontend";
+var frontendOrigin = builder.Configuration["Pharmacy:FrontendOrigin"]?.Trim().TrimEnd('/');
+var allowHostedFrontend = !string.IsNullOrEmpty(frontendOrigin);
+if (allowHostedFrontend)
+{
+    if (!Uri.TryCreate(frontendOrigin, UriKind.Absolute, out var origin)
+        || origin.Scheme != Uri.UriSchemeHttps
+        || origin.AbsolutePath != "/"
+        || origin.UserInfo != ""
+        || origin.Query != ""
+        || origin.Fragment != "")
+    {
+        throw new InvalidOperationException("Pharmacy:FrontendOrigin must be an HTTPS origin without a path.");
+    }
+
+    builder.Services.AddCors(options => options.AddPolicy(frontendCorsPolicy, policy => policy
+        .WithOrigins(origin.GetLeftPart(UriPartial.Authority))
+        .AllowAnyHeader()
+        .AllowAnyMethod()
+        .AllowCredentials()));
+}
+
+var cookieSameSite = allowHostedFrontend ? SameSiteMode.None : SameSiteMode.Lax;
+var cookieSecurePolicy = builder.Environment.IsDevelopment() && !allowHostedFrontend
+    ? CookieSecurePolicy.SameAsRequest
+    : CookieSecurePolicy.Always;
+
 builder.Services.AddControllersWithViews()
     .AddMvcOptions(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()))
     .AddJsonOptions(opts =>
@@ -29,16 +56,14 @@ builder.Services.AddDbContext<PharmacyDbContext>(opt =>
     opt.UseSqlServer(connectionString));
 builder.Services.AddScoped<IPharmacyDbContext>(sp => sp.GetRequiredService<PharmacyDbContext>());
 
-// Cookie authentication (HttpOnly, Secure outside local HTTP, SameSite=Lax)
+// Session and antiforgery cookies use the same site and HTTPS policy.
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
         options.Cookie.Name = "pharmacy.session";
         options.Cookie.HttpOnly = true;
-        options.Cookie.SameSite = SameSiteMode.Lax;
-        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
-            ? CookieSecurePolicy.SameAsRequest
-            : CookieSecurePolicy.Always;
+        options.Cookie.SameSite = cookieSameSite;
+        options.Cookie.SecurePolicy = cookieSecurePolicy;
         options.SlidingExpiration = true;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.Events = new CookieAuthenticationEvents
@@ -73,10 +98,8 @@ builder.Services.AddAntiforgery(options =>
     options.HeaderName = "X-CSRF-TOKEN";
     options.Cookie.Name = "pharmacy.csrf";
     options.Cookie.HttpOnly = true;
-    options.Cookie.SameSite = SameSiteMode.Lax;
-    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
-        ? CookieSecurePolicy.SameAsRequest
-        : CookieSecurePolicy.Always;
+    options.Cookie.SameSite = cookieSameSite;
+    options.Cookie.SecurePolicy = cookieSecurePolicy;
 });
 
 // Domain & Application Services
@@ -104,6 +127,11 @@ if (!app.Environment.IsDevelopment())
 else
 {
     app.MapOpenApi();
+}
+
+if (allowHostedFrontend)
+{
+    app.UseCors(frontendCorsPolicy);
 }
 
 app.UseAuthentication();
