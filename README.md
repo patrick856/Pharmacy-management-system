@@ -20,20 +20,17 @@ College database-course community pharmacy management system implementing the co
 
 ### 1. Environment Configuration
 
-Copy `.env.example` to `.env` (or configure `backend/Pharmacy.Api/appsettings.Development.json` / `dotnet user-secrets`) with your local SQL Server connection string. Never commit real credentials.
+The development profile uses Windows authentication with `(localdb)\MSSQLLocalDB`. For another SQL Server instance, override `ConnectionStrings:PharmacyDb` in your development configuration.
 
 ### 2. Database Setup
 
-Create an empty database named `PharmacyManagementDb`, then start the API. EF Core applies the checked-in initial migration automatically. The same schema script is embedded in that migration and remains available for a manual setup:
-```bash
-sqlcmd -S localhost,1433 -U sa -P "<YOUR_PASSWORD>" -d PharmacyManagementDb -i database/seed/01_schema_sqlserver2025.sql
+Start LocalDB using the same Windows account that will run the API:
+
+```powershell
+sqllocaldb start MSSQLLocalDB
 ```
 
-To create and seed the demo database automatically on first start, set `Pharmacy:SeedDemoData=true` in `appsettings.Development.json`. Schema changes are applied through EF Core migrations; do not use `EnsureCreated` for a migrated database.
-```bash
-cd backend
-dotnet run --project Pharmacy.Api
-```
+On startup EF Core creates `PharmacyManagementDb` if needed and applies the migrations. The development profile also seeds fictional demo data.
 
 ### 3. Start Backend API
 
@@ -43,7 +40,7 @@ dotnet restore
 dotnet run --project Pharmacy.Api
 ```
 
-Backend runs on `http://localhost:5145` (and `https://localhost:7145`).
+The development API listens on `http://localhost:5145`.
 
 ### 4. Start Frontend Web App
 

@@ -53,6 +53,10 @@ export async function apiFetch<T>(
     credentials: 'include',
   });
 
+  if (res.ok && method === 'POST' && (path === '/auth/login' || path === '/auth/logout')) {
+    cachedCsrfToken = null;
+  }
+
   if (res.status === 204) {
     return { data: undefined as T };
   }
