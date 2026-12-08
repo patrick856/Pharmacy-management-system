@@ -1,0 +1,153 @@
+import { apiFetch } from './apiClient';
+import type {
+  AuditLogDto,
+  Batch,
+  CurrentUser,
+  PrescriptionAggregateQueue,
+  PrescriptionDetail,
+  ProductSearchResponse,
+  ProductSummary,
+  PurchaseOrder,
+  Sale,
+  StockMovement,
+  Supplier,
+  UserAccountDto,
+} from '../types/api';
+
+export const pharmacyApi = {
+  // Auth
+  login: (username: string, password: string) =>
+    apiFetch<{ user: CurrentUser }>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+  logout: () => apiFetch<void>('/auth/logout', { method: 'POST' }),
+  me: () => apiFetch<CurrentUser>('/auth/me'),
+
+  // Products & Search
+  searchProducts: (q: string, mode: 'exact' | 'barcode' | 'partial', category = '', activeOnly = true) => {
+    const params = new URLSearchParams({ q, mode, activeOnly: String(activeOnly) });
+    if (category) params.set('category', category);
+    return apiFetch<ProductSearchResponse>(`/products/search?${params.toString()}`);
+  },
+  listProducts: (category = '', page = 1) => {
+    const params = new URLSearchParams({ page: String(page), pageSize: '50' });
+    if (category) params.set('category', category);
+    return apiFetch<ProductSummary[]>(`/products?${params.toString()}`);
+  },
+  getProduct: (id: string) => apiFetch<ProductSummary>(`/products/${id}`),
+  createProduct: (payload: Record<string, unknown>) =>
+    apiFetch<ProductSummary>('/products', { method: 'POST', body: JSON.stringify(payload) }),
+  updateProduct: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<ProductSummary>(`/products/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deactivateProduct: (id: string) =>
+    apiFetch<ProductSummary>(`/products/${id}/deactivate`, { method: 'POST' }),
+  avlDemo: (datasetSize = 1000) =>
+    apiFetch<{
+      liveIndex: { keyCount: number; treeHeight: number; isBalanced: boolean };
+      benchmarkRuns: Array<{
+        inputOrder: string;
+        datasetSize: number;
+        treeHeight: number;
+        isBalanced: boolean;
+        averageComparisons: number;
+        maxComparisons: number;
+      }>;
+    }>(`/products/avl-demo?datasetSize=${datasetSize}`),
+
+  // Batches & Stock
+  listBatches: (status = '', lot = '') => {
+    const params = new URLSearchParams({ pageSize: '100' });
+    if (status) params.set('status', status);
+    if (lot) params.set('lot', lot);
+    return apiFetch<Batch[]>(`/batches?${params.toString()}`);
+  },
+  getBatchMovements: (batchId: string) => apiFetch<StockMovement[]>(`/batches/${batchId}/movements`),
+  recordAdjustment: (payload: Record<string, unknown>) =>
+    apiFetch<StockMovement>('/stock-adjustments', { method: 'POST', body: JSON.stringify(payload) }),
+  quarantineBatch: (batchId: string, reason: string) =>
+    apiFetch<Batch>(`/batches/${batchId}/quarantine`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  requestRelease: (batchId: string, reason: string) =>
+    apiFetch<Batch>(`/batches/${batchId}/release-request`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  approveRelease: (batchId: string, reason: string) =>
+    apiFetch<Batch>(`/batches/${batchId}/approve-release`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  rejectRelease: (batchId: string, reason: string) =>
+    apiFetch<Batch>(`/batches/${batchId}/reject-release`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  createSupplierReturn: (payload: Record<string, unknown>) =>
+    apiFetch<unknown>('/supplier-returns', { method: 'POST', body: JSON.stringify(payload) }),
+
+  // Suppliers & Purchasing
+  listSuppliers: () => apiFetch<Supplier[]>('/suppliers'),
+  createSupplier: (payload: Record<string, unknown>) =>
+    apiFetch<Supplier>('/suppliers', { method: 'POST', body: JSON.stringify(payload) }),
+  listPurchaseOrders: (status = '') =>
+    apiFetch<PurchaseOrder[]>(`/purchase-orders${status ? `?status=${status}` : ''}`),
+  getPurchaseOrder: (id: string) => apiFetch<PurchaseOrder>(`/purchase-orders/${id}`),
+  createPurchaseOrder: (payload: Record<string, unknown>) =>
+    apiFetch<PurchaseOrder>('/purchase-orders', { method: 'POST', body: JSON.stringify(payload) }),
+  submitPurchaseOrder: (id: string) =>
+    apiFetch<PurchaseOrder>(`/purchase-orders/${id}/submit`, { method: 'POST' }),
+  cancelPurchaseOrder: (id: string, reason: string) =>
+    apiFetch<PurchaseOrder>(`/purchase-orders/${id}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  createGoodsReceipt: (orderId: string, supplierDocumentReference: string) =>
+    apiFetch<{ id: string }>(`/purchase-orders/${orderId}/receipts`, {
+      method: 'POST',
+      body: JSON.stringify({ supplierDocumentReference }),
+    }),
+  confirmGoodsReceipt: (receiptId: string, lines: unknown[], idempotencyKey: string) =>
+    apiFetch<unknown>(`/goods-receipts/${receiptId}/confirm`, {
+      method: 'POST',
+      idempotencyKey,
+      body: JSON.stringify({ lines }),
+    }),
+
+  // Sales & Returns
+  checkout: (payload: { customerId: null; lines: Array<{ productId: string; quantity: string }>; paymentMethod: 'cash' | 'card' }, idempotencyKey: string) =>
+    apiFetch<Sale>('/sales/checkout', {
+      method: 'POST',
+      idempotencyKey,
+      body: JSON.stringify(payload),
+    }),
+  listSales: () => apiFetch<Sale[]>('/sales'),
+  getSale: (id: string) => apiFetch<Sale>(`/sales/${id}`),
+  createCustomerReturn: (saleId: string, payload: Record<string, unknown>) =>
+    apiFetch<unknown>(`/sales/${saleId}/returns`, { method: 'POST', body: JSON.stringify(payload) }),
+  voidSale: (saleId: string, reason: string) =>
+    apiFetch<Sale>(`/sales/${saleId}/void`, { method: 'POST', body: JSON.stringify({ reason }) }),
+
+  // Prescriptions
+  getPrescriptionQueue: () =>
+    apiFetch<PrescriptionDetail[] | PrescriptionAggregateQueue>('/prescriptions/queue'),
+  createPrescription: (payload: Record<string, unknown>) =>
+    apiFetch<PrescriptionDetail>('/prescriptions', { method: 'POST', body: JSON.stringify(payload) }),
+  getPrescription: (id: string) => apiFetch<PrescriptionDetail>(`/prescriptions/${id}`),
+  reviewPrescription: (id: string, outcome: string, note: string) =>
+    apiFetch<PrescriptionDetail>(`/prescriptions/${id}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ outcome, note }),
+    }),
+  dispensePrescription: (id: string, payload: Record<string, unknown>, idempotencyKey: string) =>
+    apiFetch<PrescriptionDetail>(`/prescriptions/${id}/dispenses`, {
+      method: 'POST',
+      idempotencyKey,
+      body: JSON.stringify(payload),
+    }),
+  cancelPrescription: (id: string, reason: string) =>
+    apiFetch<PrescriptionDetail>(`/prescriptions/${id}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }),
+
+  // Reports & Admin
+  getInventoryReport: () => apiFetch<Record<string, unknown>>('/reports/inventory'),
+  getPurchasingReport: () => apiFetch<Record<string, unknown>>('/reports/purchasing'),
+  getSalesReport: () => apiFetch<Record<string, unknown>>('/reports/sales'),
+  getPrescriptionWorkQueueReport: () => apiFetch<PrescriptionAggregateQueue>('/reports/prescription-work-queue'),
+  listUsers: () => apiFetch<UserAccountDto[]>('/users'),
+  createUser: (payload: Record<string, unknown>) =>
+    apiFetch<UserAccountDto>('/users', { method: 'POST', body: JSON.stringify(payload) }),
+  updateUser: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<UserAccountDto>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  listAuditLogs: (action = '') =>
+    apiFetch<AuditLogDto[]>(`/audit-logs${action ? `?action=${encodeURIComponent(action)}` : ''}`),
+};

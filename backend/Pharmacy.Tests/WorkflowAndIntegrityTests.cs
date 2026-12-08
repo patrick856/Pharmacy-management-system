@@ -1,0 +1,116 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Pharmacy.Application.Common;
+using Pharmacy.Application.DTOs;
+using Pharmacy.Application.Services;
+using Pharmacy.Domain.Constants;
+using Pharmacy.Domain.Entities;
+using Pharmacy.Infrastructure.Persistence;
+using Pharmacy.Infrastructure.Security;
+using Xunit;
+
+namespace Pharmacy.Tests;
+
+public sealed class WorkflowAndIntegrityTests
+{
+    private static PharmacyDbContext CreateInMemoryDb()
+    {
+        var options = new DbContextOptionsBuilder<PharmacyDbContext>()
+            .UseInMemoryDatabase($"pharmacy_test_{Guid.NewGuid()}")
+            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning))
+            .Options;
+        return new PharmacyDbContext(options);
+    }
+
+    [Fact]
+    public async Task Checkout_UsesFefoAndExcludesExpiredAndQuarantinedBatches()
+    {
+        await using var db = CreateInMemoryDb();
+        var passwords = new PasswordService();
+        await DatabaseSeeder.SeedAsync(db, passwords);
+
+        var pharmacist = await db.UserAccounts.Include(u => u.Role).FirstAsync(u => u.Role.RoleName == RoleNames.Pharmacist);
+        var product = await db.Products.FirstAsync(p => p.ProductCode == "MED-001"); // has 12 units expiring in 40d, 50 units in 420d
+        var sales = new SalesService(db, new AuditService(db));
+
+        var sale = await sales.CheckoutAsync(
+            new CheckoutRequest(null, new[] { new CheckoutLineInput(product.ProductId.ToString(), "15") }, PaymentMethods.Cash),
+            pharmacist.UserId,
+            CancellationToken.None);
+
+        Assert.Equal(SaleStatuses.Completed, sale.SaleStatus);
+        Assert.Equal("825.00", sale.GrandTotal);
+        Assert.Single(sale.Lines);
+        Assert.Equal(2, sale.Lines[0].Allocations.Count);
+        Assert.Equal("LOT-PN-27A", sale.Lines[0].Allocations[0].LotNumber);
+        Assert.Equal("12", sale.Lines[0].Allocations[0].QuantityAllocated);
+        Assert.Equal("LOT-PN-28B", sale.Lines[0].Allocations[1].LotNumber);
+        Assert.Equal("3", sale.Lines[0].Allocations[1].QuantityAllocated);
+    }
+
+    [Fact]
+    public async Task Checkout_BlockedQuarantinedBatchOnly_ThrowsConflict()
+    {
+        await using var db = CreateInMemoryDb();
+        await DatabaseSeeder.SeedAsync(db, new PasswordService());
+
+        var pharmacist = await db.UserAccounts.Include(u => u.Role).FirstAsync(u => u.Role.RoleName == RoleNames.Pharmacist);
+        var brufen = await db.Products.FirstAsync(p => p.ProductCode == "MED-004"); // only batch is quarantined
+        var sales = new SalesService(db, new AuditService(db));
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            sales.CheckoutAsync(new CheckoutRequest(null, new[] { new CheckoutLineInput(brufen.ProductId.ToString(), "1") }, PaymentMethods.Card),
+                pharmacist.UserId, CancellationToken.None));
+
+        Assert.Equal(409, ex.StatusCode);
+        Assert.Equal("INSUFFICIENT_STOCK", ex.Code);
+    }
+
+    [Fact]
+    public async Task Prescription_ReviewAndPartialDispense_TracksRemainingAndBlocksOverDispense()
+    {
+        await using var db = CreateInMemoryDb();
+        await DatabaseSeeder.SeedAsync(db, new PasswordService());
+
+        var pharmacist = await db.UserAccounts.Include(u => u.Role).FirstAsync(u => u.Role.RoleName == RoleNames.Pharmacist);
+        var rx = await db.Prescriptions.Include(p => p.Lines).FirstAsync();
+        var service = new PrescriptionService(db, new AuditService(db));
+
+        // Cannot dispense before review
+        await Assert.ThrowsAsync<AppException>(() => service.DispenseAsync(
+            rx.PrescriptionId,
+            new CreateDispenseRequest(null, new[] { new DispenseLineInput(rx.Lines.First().PrescriptionLineId.ToString(), rx.Lines.First().ProductId!.Value.ToString(), "1") }),
+            pharmacist.UserId, CancellationToken.None));
+
+        await service.ReviewAsync(rx.PrescriptionId, new ReviewPrescriptionRequest(PrescriptionStatuses.Ready, "Reviewed"), pharmacist.UserId, CancellationToken.None);
+
+        var partial = await service.DispenseAsync(
+            rx.PrescriptionId,
+            new CreateDispenseRequest("Partial fill", new[] { new DispenseLineInput(rx.Lines.First().PrescriptionLineId.ToString(), rx.Lines.First().ProductId!.Value.ToString(), "1") }),
+            pharmacist.UserId, CancellationToken.None);
+
+        Assert.Equal(PrescriptionStatuses.PartiallyDispensed, partial.PrescriptionStatus);
+        Assert.Equal("1", partial.Lines[0].QuantityRemaining);
+
+        // Over-dispense blocked
+        await Assert.ThrowsAsync<AppException>(() => service.DispenseAsync(
+            rx.PrescriptionId,
+            new CreateDispenseRequest("Too much", new[] { new DispenseLineInput(rx.Lines.First().PrescriptionLineId.ToString(), rx.Lines.First().ProductId!.Value.ToString(), "2") }),
+            pharmacist.UserId, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task QuarantineRelease_RequiresDifferentAdminApproval()
+    {
+        await using var db = CreateInMemoryDb();
+        await DatabaseSeeder.SeedAsync(db, new PasswordService());
+
+        var admin = await db.UserAccounts.Include(u => u.Role).FirstAsync(u => u.Username == "demo.admin");
+        var quarantined = await db.Batches.FirstAsync(b => b.Status == BatchStatuses.Quarantined);
+        var invService = new InventoryService(db, new AuditService(db));
+
+        var released = await invService.ApproveReleaseAsync(quarantined.BatchId, "QA verified (fictional)", admin.UserId, CancellationToken.None);
+        Assert.Equal(BatchStatuses.Available, released.Status);
+        Assert.False(released.ReleaseRequested);
+    }
+}

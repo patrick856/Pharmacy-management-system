@@ -1,0 +1,9 @@
+-- Fictional demo seed data is automatically created by Pharmacy.Infrastructure.Persistence.DatabaseSeeder
+-- when Pharmacy__SeedDemoData=true in Development mode, ensuring ASP.NET Core Identity password hashes
+-- are generated securely at runtime without committing plaintext hashes to SQL files.
+--
+-- Demo accounts created by DatabaseSeeder (fictional development data only):
+--   Admin:       demo.admin       / AdminDemo#2026
+--   Admin 2:     demo.admin2      / AdminDemo#2026
+--   Pharmacist:  demo.pharmacist  / PharmDemo#2026
+--   Inventory:   demo.inventory   / InvDemo#2026

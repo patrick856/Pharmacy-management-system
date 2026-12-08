@@ -1,0 +1,104 @@
+# Pharmacy Management System — Role and Permissions Matrix
+
+**Document status:** Project baseline  
+**Project type:** College database course project  
+**Version:** 1.0  
+**Related documents:** Project Brief and Scope; Requirements Specification; Use Cases and Workflows
+
+## 1. Purpose
+
+This matrix defines which actions each application role may perform. It is the shared reference for frontend navigation, backend authorization, and permission tests. Hiding a button in the frontend does not grant security; every protected action must also be checked by the backend.
+
+The application has exactly three roles: **Admin**, **Pharmacist**, and **Inventory**. Pharmacist includes cashier duties. There is no separate cashier role.
+
+## 2. Permission legend
+
+| Code | Meaning |
+|---|---|
+| **C** | Create a record |
+| **R** | Read/view a record |
+| **U** | Update a record |
+| **D** | Deactivate/cancel using a documented status change; do not physically delete historical records |
+| **X** | Execute a workflow action, such as checkout or receive delivery |
+| **A** | Approve/complete a controlled workflow action |
+| **—** | No access |
+Role permissions apply system-wide; record ownership is not restricted to the creator.
+
+“Admin” has system administration responsibilities, but does not automatically get access to prescription directions or unnecessary patient details. Separate operational role duties remain with Pharmacist and Inventory. Any exception must be agreed and documented before coding.
+
+## 3. Role summary
+
+| Role | Primary responsibility |
+|---|---|
+| **Admin** | Manage accounts, roles, configuration, audit records, and system-wide operational summaries. |
+| **Pharmacist** | Handle prescription review/dispensing and cashier operations, including sales, payments, receipts, and permitted refunds. |
+| **Inventory** | Handle suppliers, purchase orders, deliveries, batches, stock counts/adjustments, inventory quarantine, and stock reports. |
+
+## 4. Permission matrix
+
+| Feature / action | Admin | Pharmacist | Inventory | Notes |
+|---|---:|---:|---:|---|
+| Sign in and view role-specific home screen | R | R | R | Active individual account required. |
+| Create/update/deactivate user accounts | C/U/D | — | — | Admin cannot physically delete an account with historical activity. |
+| Assign one of the three roles | A | — | — | Log role changes in audit history. |
+| Change system configuration | U | — | — | Only agreed non-clinical prototype settings. |
+| View user audit history | R | — | — | Admin access; sensitive changes must still be attributable to the actor. |
+| Search/view product catalogue | R | R | R | Search results may show current saleable availability. |
+| Create/update/deactivate product catalogue entries | C/U/D | — | C/U/D | Proposed split: Inventory maintains catalogue records; Admin may administer/deactivate. Pharmacist can request corrections outside the application or through a future request flow. Confirm with team. |
+| Manage product aliases/barcodes | C/U/D | — | C/U/D | Duplicate barcodes/product codes must be rejected. |
+| View batch/lot details and stock movement history | R | R | R | Pharmacist sees the detail needed for sale/dispense; Admin views operational detail only when needed for support/audit. |
+| Create/update supplier records | R | — | C/U/D | Admin can view, Inventory maintains. |
+| Create/update/submit/cancel purchase orders | R | — | C/U/D/X | Admin may view order summaries; Inventory performs purchasing workflow. |
+| Receive a delivery and create batches | R | — | C/X | Receipt, batches, and stock movement are recorded together. |
+| Record stock count or adjustment | R | — | C/X | Inventory records reason; adjustment is audited. |
+| Quarantine/release batch | A/R | R | X (request) | Inventory quarantines batches and requests release; Admin approves release. Both actions require a reason and audit record. |
+| View low-stock, expiry, recall, and inventory reports | R | R | R | Data detail is limited to each role's need. |
+| Create/view customer and patient references | Limited R | C/R/U | — | Pharmacist accesses patient data for prescription workflow. Admin does not see clinical details by default. Confirm whether Inventory needs customer information (default: no). |
+| Create/update prescription and prescription lines | — | C/R/U | — | Pharmacist only. Amendments must preserve history. |
+| Review/approve prescription for preparation | — | A | — | Pharmacist records review; system does not make clinical decisions. |
+| Record full/partial dispense and batch allocation | — | X/A | — | Pharmacist; stock and dispense records commit together. |
+| View prescription queue/status | Limited aggregate | R | — | Admin may see non-identifying operational counts only; no directions or patient notes by default. |
+| Create sale and sale lines | R (summary) | C/X | — | Pharmacist performs cashier duties. |
+| Record payment and issue/reprint receipt | R (summary) | C/X | — | Payment details are limited; do not store full payment-card credentials. |
+| Void/refund sale | R (summary) | X/A | — | Pharmacist with permission; reason and original sale link required. |
+| Record customer-return disposition | R (summary) | X | — | Pharmacist records disposition; non-saleable stock must not return to available inventory. |
+| Record supplier return | R (summary) | — | X | Inventory links it to supplier/receipt and stock movements. |
+| View sales/payment/refund reports | R | R (operational) | — | Admin sees system-wide summaries; Pharmacist sees sales needed for cashier duties. |
+| View system-wide aggregate dashboard | R | — | — | Avoid patient-identifying content. |
+| View product/order/receiving reports | R | — | R | Inventory has detailed operational view. |
+
+
+## 5. General authorization rules
+
+1. The backend checks the authenticated user's role for every protected API operation.
+2. The frontend only displays actions appropriate to the role, but the backend remains the security boundary.
+3. Denied actions return a consistent authorization error and do not change data.
+4. Users have individual accounts. Shared accounts are not allowed.
+5. Every sensitive action records the actor and timestamp; actions that change stock, cancel/refund, alter permissions, or release quarantined stock also require a reason where applicable.
+6. Historical sales, prescription, audit, and stock records are not physically deleted. Use a permitted cancellation, reversal, deactivation, or status transition.
+7. Admin access to system functions does not imply routine access to prescription directions, patient notes, or payment secrets.
+8. Inventory cannot complete prescription review or dispensing. Pharmacist cannot alter supplier receiving or stock counts unless the team explicitly adds and tests that permission.
+9. Reports must enforce the same role limits as the screens that display the underlying data. Report export is excluded; receipts have print-friendly views.
+10. Any role or permission change must update this matrix, the API authorization rules, the UI behavior, and related tests together.
+
+## 6. Permission test cases
+
+| Test ID | Scenario | Expected result |
+|---|---|---|
+| PERM-01 | Pharmacist requests user-role assignment | Backend denies request; no account changes. |
+| PERM-02 | Inventory attempts to complete prescription review/dispensing | Backend denies request; no prescription or stock changes. |
+| PERM-03 | Pharmacist attempts to receive supplier delivery | Backend denies request; no batch or stock movement is created. |
+| PERM-04 | Inventory attempts to create a retail sale | Backend denies request; no sale/payment is created. |
+| PERM-05 | Pharmacist attempts to sell expired or quarantined batch | Backend rejects allocation; no checkout is committed. |
+| PERM-06 | Admin opens the prescription work-queue report | Only aggregate, non-identifying counts are returned; patient-specific details are unavailable. |
+| PERM-07 | Unauthorized user calls a protected endpoint directly | Backend denies the request even if the user bypasses the UI. |
+| PERM-08 | User performs an allowed stock adjustment | Movement records user, timestamp, reason, batch, and quantity change. |
+
+## 7. Authorization rules
+
+- Admin manages accounts, role assignments, non-clinical configuration, audit review, and aggregate reports. Admin cannot view patient-specific prescription details or patient records.
+- Pharmacist manages prescription workflows and cashier duties, including sales, payments, receipts, and permitted customer returns/refunds.
+- Inventory maintains catalogue records and manages suppliers, purchase orders, goods receiving, batch inventory, counts/adjustments, quarantine, supplier returns, and inventory reports.
+- Inventory can quarantine a batch and submit a release request. A different Admin account approves or rejects release; both actions record actor, time, and reason.
+- Permissions are role-based and apply across records; individual record ownership is not used.
+- Report export is not available in the first release. Each role sees only its permitted report details.

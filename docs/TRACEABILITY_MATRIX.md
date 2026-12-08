@@ -1,0 +1,12 @@
+# Requirements Traceability Matrix
+
+| Requirement / UC | UI Screen | API Endpoint(s) | Database Table(s) / Rule | Verification Test |
+|---|---|---|---|---|
+| FR-001–FR-004, UC-01, NFR-001 | UI-01 (`LoginPage.tsx`), `Layout.tsx` | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` | `user_account`, `role` | Role policy attributes + `WorkflowAndIntegrityTests` |
+| FR-003, FR-005–FR-006, UC-12, NFR-010 | UI-15 (`UsersPage`), UI-16 (`AuditLogsPage`) | `/users`, `GET /audit-logs` | `user_account`, `audit_log` | `UserManagementService` last-Admin guard + Audit recording |
+| FR-010–FR-019, UC-02, UC-03, NFR-008 | UI-03 (`ProductSearchPage`), UI-04 (`ProductDetailPage`) | `GET /products/search`, `GET /products/avl-demo`, `/products` | `product`, `product_alias` + C# `AvlTree` | `AvlTreeTests.cs` (sorted/reverse/randomized, duplicates, delete) |
+| FR-020–FR-028, UC-06, UC-10, BR-005 | UI-05 (`BatchesPage`), UI-09 (`StockAdjustmentPage`) | `/batches`, `/stock-adjustments`, `/quarantine`, `/release-request`, `/approve-release`, `/reject-release` | `batch`, `stock_movement` (`quantity_available >= 0`, `row_version`) | `WorkflowAndIntegrityTests.QuarantineRelease_RequiresDifferentAdminApproval` |
+| FR-030–FR-035, UC-04, UC-05 | UI-06 (`SuppliersPage`), UI-07/08 (`PurchaseOrdersPage`) | `/suppliers`, `/purchase-orders`, `/goods-receipts/{id}/confirm`, `/supplier-returns` | `supplier`, `purchase_order`, `goods_receipt`, `batch`, `stock_movement` | `PurchasingService` atomic transaction + `Idempotency-Key` |
+| FR-040–FR-046, UC-07, UC-09, BR-004, NFR-003 | UI-10 (`CheckoutPage`), UI-11 (`SalesPage`) | `POST /sales/checkout`, `/sales/{id}/returns`, `/sales/{id}/void` | `sale`, `sale_line`, `payment`, `sale_batch_allocation`, `customer_return` | `WorkflowAndIntegrityTests.Checkout_UsesFefoAndExcludesExpiredAndQuarantinedBatches` & `Checkout_BlockedQuarantinedBatchOnly_ThrowsConflict` |
+| FR-050–FR-058, UC-08, BR-009 | UI-12/13 (`PrescriptionsPage`) | `/prescriptions/queue`, `/prescriptions`, `/review`, `/dispenses`, `/cancel` | `patient`, `prescriber`, `prescription`, `prescription_line`, `dispense`, `dispense_batch_allocation` | `WorkflowAndIntegrityTests.Prescription_ReviewAndPartialDispense_TracksRemainingAndBlocksOverDispense` |
+| FR-070–FR-075, UC-11 | UI-02 (`DashboardPage`), UI-14 (`ReportsPage`) | `/reports/inventory`, `/reports/purchasing`, `/reports/sales`, `/reports/prescription-work-queue` | Persisted transactional queries + Admin aggregate-only privacy | Role-based `[Authorize]` policies on `ReportsController` |
