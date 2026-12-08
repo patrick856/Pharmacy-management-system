@@ -50,14 +50,16 @@ public sealed class ProductService
         int? avlComparisons = null;
         int? avlHeight = null;
         int? avlKeys = null;
+        string matchType = mode == "partial" ? "partial" : "exact";
         List<Product> matched;
 
         if (mode == "exact")
         {
-            var lookup = _avl.SearchExact(query);
+            var lookup = _avl.SearchAtOrAfter(query);
             avlComparisons = lookup.Comparisons;
             avlHeight = lookup.TreeHeight;
             avlKeys = lookup.KeyCount;
+            if (lookup.IsSuccessor) matchType = "successor";
 
             if (lookup.ProductIds.Count == 0)
             {
@@ -87,7 +89,10 @@ public sealed class ProductService
                     (p.GenericName != null && EF.Functions.Like(p.GenericName, $"%{trimmed}%")) ||
                     EF.Functions.Like(p.ProductCode, $"%{trimmed}%") ||
                     p.Aliases.Any(a => EF.Functions.Like(a.NormalizedAlias, $"%{norm}%")))
-                .OrderBy(p => p.BrandName).ThenBy(p => p.Strength)
+                .OrderByDescending(p => p.BrandName == trimmed)
+                .ThenByDescending(p => p.BrandName.StartsWith(trimmed))
+                .ThenByDescending(p => p.GenericName != null && p.GenericName.StartsWith(trimmed))
+                .ThenBy(p => p.BrandName).ThenBy(p => p.Strength)
                 .ToListAsync(ct);
         }
 
@@ -96,7 +101,7 @@ public sealed class ProductService
         var paged = matched
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(p => MapSummary(p, today, mode == "partial" ? "partial" : "exact"))
+            .Select(p => MapSummary(p, today, matchType))
             .ToList();
 
         return (new ProductSearchResponseDto(paged, mode, avlComparisons, avlHeight, avlKeys),

@@ -32,9 +32,9 @@ sqllocaldb start MSSQLLocalDB
 
 On startup EF Core creates `PharmacyManagementDb` if needed and applies the migrations. The development profile also seeds fictional demo data.
 
-The demo catalog adds 3,340 medicine products across 259 generic names, with multiple strengths, dosage forms, and pack sizes. With `Pharmacy:SeedDemoData=true`, restarting the API also adds missing demo products to an existing database. Existing products and stock quantities are preserved.
+The demo catalog adds 3,340 medicine products across 259 generic names, with multiple strengths, dosage forms, and pack sizes. With `Pharmacy:SeedDemoData=true`, restarting the API adds missing demo products and gives previously unstocked demo products an opening batch. Existing batches keep their quantities and status.
 
-In a database with the standard demo accounts, one pack size per formulation starts with stock and a matching receipt. Other pack sizes start out of stock for purchasing practice. Search for `Cetirizine 10 mg` to see the variants or `Cetirizine 10 mg tablet 10 tablets` to find a specific pack by exact alias. The purchase order and prescription forms also let you search the full catalog. The catalog uses fictional products, pack sizes, prices, barcodes, and demo classifications for application testing.
+In a database with the standard demo accounts, each pack size starts with a batch and a matching receipt. Roughly 5% start with 1–8 packs, which appear in the low-stock report at its default threshold of 10. The other packs start with 12–60. Search for `Cetirizine 10 mg` to see the variants or `Cetirizine 10 mg tablet 10 tablets` to find a specific pack by exact alias. The purchase order and prescription forms also let you search the full catalog. The catalog uses fictional products, pack sizes, prices, barcodes, and demo classifications for application testing.
 
 ### 3. Start Backend API
 

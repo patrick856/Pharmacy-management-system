@@ -42,7 +42,7 @@ export interface ProductSummary {
   saleableQuantity: string;
   availability: 'in_stock' | 'out_of_stock' | 'blocked_stock_only' | 'inactive';
   aliases: string[];
-  searchMatchType?: 'exact' | 'partial' | null;
+  searchMatchType?: 'exact' | 'successor' | 'partial' | null;
 }
 
 export interface ProductSearchResponse {

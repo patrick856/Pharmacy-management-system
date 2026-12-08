@@ -125,7 +125,7 @@ export const pharmacyApi = {
 
   // Prescriptions
   getPrescriptionQueue: () =>
-    apiFetch<PrescriptionDetail[] | PrescriptionAggregateQueue>('/prescriptions/queue'),
+    apiFetch<PrescriptionDetail[]>('/prescriptions/queue'),
   createPrescription: (payload: Record<string, unknown>) =>
     apiFetch<PrescriptionDetail>('/prescriptions', { method: 'POST', body: JSON.stringify(payload) }),
   updatePrescription: (id: string, payload: Record<string, unknown>) =>

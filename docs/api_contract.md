@@ -268,7 +268,7 @@ The backend confirms quantities/amounts against the original sale and previous r
 
 | Method and path | Allowed roles | Purpose |
 |---|---|---|
-| `GET /prescriptions/queue` | Pharmacist; Admin aggregate only | List workflow queue with role-appropriate data. |
+| `GET /prescriptions/queue` | Admin, Pharmacist | List prescriptions with patient names, prescribers, issue dates, status, directions, and line quantities. The Pharmacist response also includes patient dates of birth, review notes, and dispense history when recorded. |
 | `POST /prescriptions` | Pharmacist | Create prescription and lines from recorded source information. |
 | `GET /prescriptions/{prescriptionId}` | Pharmacist | Read prescription detail. |
 | `PATCH /prescriptions/{prescriptionId}` | Pharmacist | Correct permitted information while preserving audit history. |

@@ -79,21 +79,12 @@ public sealed class PrescriptionsController : ControllerBase
         _idempotency = idempotency;
     }
 
-    /// <summary>
-    /// Enforces Admin prescription privacy boundary server-side:
-    /// Admin receives non-identifying aggregate counts only; Pharmacist receives full workflow details.
-    /// </summary>
     [HttpGet("queue")]
     [Authorize(Policy = "AdminOrPharmacist")]
-    public async Task<IActionResult> Queue([FromQuery] string? status, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
+    public async Task<ActionResult<ApiResponse<IReadOnlyList<PrescriptionDetailDto>>>> Queue(
+        [FromQuery] string? status, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
-        if (User.GetUserRole() == RoleNames.Admin)
-        {
-            var agg = await _service.GetAggregateQueueAsync(ct);
-            return Ok(new ApiResponse<PrescriptionAggregateQueueDto>(agg));
-        }
-
-        var (items, meta) = await _service.GetQueueForPharmacistAsync(status, page, pageSize, ct);
+        var (items, meta) = await _service.GetQueueAsync(status, page, pageSize, User.IsInRole(RoleNames.Pharmacist), ct);
         return Ok(new ApiResponse<IReadOnlyList<PrescriptionDetailDto>>(items, meta));
     }
 

@@ -11,6 +11,7 @@ import { createIdempotencyKey, formatEgp } from '../utils/formatters';
 // UI-07 & UI-08: Purchase Orders & Goods Receiving
 export function PurchaseOrdersPage() {
   const { user } = useAuth();
+  const canManageOrders = user?.role === 'Pharmacist';
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -21,9 +22,9 @@ export function PurchaseOrdersPage() {
   const [unitCost, setUnitCost] = useState('0.00');
   const [draftLines, setDraftLines] = useState<Array<{ productId: string; quantityOrdered: string; expectedUnitCost: string }>>([]);
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
-  const [expectedDeliveryDate, setExpectedDeliveryDate] = useState('');
-  const [orderReference, setOrderReference] = useState('');
   const [orderNotes, setOrderNotes] = useState('');
+  const [savingOrder, setSavingOrder] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [receivingOrder, setReceivingOrder] = useState<PurchaseOrder | null>(null);
   const [cancellingOrder, setCancellingOrder] = useState<PurchaseOrder | null>(null);
   const [receiveFields, setReceiveFields] = useState<Record<string, { quantity: string; lotNumber: string; expiryDate: string; unitCost: string; discrepancyReason: string }>>({});
@@ -46,26 +47,72 @@ export function PurchaseOrdersPage() {
     pharmacyApi.listProducts().then((r) => setProducts(r.data.filter((p) => p.isActive))).catch((e) => setError(e.message));
   }, []);
 
-  async function createOrder(e: React.FormEvent) {
+  function resetOrderLine() {
+    setProductId('');
+    setQuantity('1');
+    setUnitCost('0.00');
+  }
+
+  function readOrderLine() {
+    if (!productId) {
+      setSaveError('Select a product for the order.');
+      return null;
+    }
+    const orderedQuantity = Number(quantity);
+    if (!Number.isFinite(orderedQuantity) || orderedQuantity < 0.001) {
+      setSaveError('Enter a quantity of at least 0.001.');
+      return null;
+    }
+    const expectedUnitCost = unitCost.trim() || '0.00';
+    const cost = Number(expectedUnitCost);
+    if (!Number.isFinite(cost) || cost < 0) {
+      setSaveError('Enter a non-negative unit cost.');
+      return null;
+    }
+    return { productId, quantityOrdered: quantity, expectedUnitCost };
+  }
+
+  async function saveOrder(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
+    if (savingOrder) return;
+    setSaveError(null);
+
+    const pendingLine = productId ? readOrderLine() : null;
+    if (productId && !pendingLine) return;
+    const lines = pendingLine ? [...draftLines, pendingLine] : draftLines;
+    if (!lines.length) {
+      setSaveError('Select at least one product for the order.');
+      return;
+    }
+
+    const notes = orderNotes.trim();
+    setSavingOrder(true);
     try {
       if (editingOrderId) {
-        await pharmacyApi.updatePurchaseOrder(editingOrderId, { expectedDeliveryDate, reference: orderReference, notes: orderNotes, lines: draftLines });
+        await pharmacyApi.updatePurchaseOrder(editingOrderId, { notes, lines });
         setMsg(`Draft purchase order #${editingOrderId} updated.`);
       } else {
-        await pharmacyApi.createPurchaseOrder({ supplierId, expectedDeliveryDate: expectedDeliveryDate || null, reference: orderReference || null, notes: orderNotes || null, lines: draftLines });
+        await pharmacyApi.createPurchaseOrder({ supplierId, notes: notes || null, lines });
         setMsg('Draft purchase order created.');
       }
-      setDraftLines([]); setEditingOrderId(null); setExpectedDeliveryDate(''); setOrderReference(''); setOrderNotes('');
+      setDraftLines([]);
+      setEditingOrderId(null);
+      setOrderNotes('');
+      resetOrderLine();
       await load();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Could not create purchase order.'); }
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save purchase order.');
+    } finally {
+      setSavingOrder(false);
+    }
   }
 
   function addOrderLine() {
-    if (!productId || Number(quantity) <= 0 || Number(unitCost) < 0) return;
-    setDraftLines((lines) => [...lines, { productId, quantityOrdered: quantity, expectedUnitCost: unitCost }]);
-    setProductId(''); setQuantity('1'); setUnitCost('0.00');
+    setSaveError(null);
+    const line = readOrderLine();
+    if (!line) return;
+    setDraftLines((lines) => [...lines, line]);
+    resetOrderLine();
   }
 
   async function confirmCancelOrder(reason: string) {
@@ -116,7 +163,6 @@ export function PurchaseOrdersPage() {
       return (
         po.id.toLowerCase().includes(q) ||
         po.supplierName.toLowerCase().includes(q) ||
-        (po.reference ?? '').toLowerCase().includes(q) ||
         po.lines.some((l) => l.productName.toLowerCase().includes(q))
       );
     });
@@ -144,9 +190,9 @@ export function PurchaseOrdersPage() {
         <StatCard label="Fully Received" value={receivedCount} tone="success" />
       </section>
 
-      {user?.role === 'Pharmacist' && (
+      {canManageOrders && (
         <SectionCard title={editingOrderId ? `Edit Draft Order #${editingOrderId}` : 'Create Draft Purchase Order'}>
-          <form onSubmit={createOrder}>
+          <form onSubmit={saveOrder}>
             <div className="inline-fields">
               <label>Supplier <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} required disabled={Boolean(editingOrderId)}>
                 <option value="">Select supplier</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplierName}</option>)}
@@ -162,9 +208,7 @@ export function PurchaseOrdersPage() {
               <button type="button" className="btn" onClick={addOrderLine}>Add line</button>
             </div>
             <div className="inline-fields" style={{ marginTop: 12 }}>
-              <label>Expected delivery <input type="date" value={expectedDeliveryDate} onChange={(e) => setExpectedDeliveryDate(e.target.value)} /></label>
-              <label>Reference <input value={orderReference} onChange={(e) => setOrderReference(e.target.value)} /></label>
-              <label>Notes <input value={orderNotes} onChange={(e) => setOrderNotes(e.target.value)} /></label>
+              <label>Notes (optional) <input value={orderNotes} onChange={(e) => setOrderNotes(e.target.value)} maxLength={500} /></label>
             </div>
             {draftLines.length > 0 && (
               <div className={pageStyles.subBox} style={{ marginTop: 12 }}>
@@ -176,16 +220,23 @@ export function PurchaseOrdersPage() {
                 ))}
               </div>
             )}
+            {saveError && <div className="alert alert-error" role="alert">{saveError}</div>}
             <div className="form-actions">
               {draftLines.length > 0 && <button type="button" className="btn" onClick={() => setDraftLines((old) => old.slice(0, -1))}>Remove last line</button>}
-              <button type="submit" className="btn btn-primary" disabled={!supplierId || !draftLines.length}>{editingOrderId ? 'Save Order Changes' : 'Save Draft Order'}</button>
-              {editingOrderId && <button type="button" className="btn" onClick={() => { setEditingOrderId(null); setDraftLines([]); }}>Stop Editing</button>}
+              <button type="submit" className="btn btn-primary" disabled={savingOrder}>{savingOrder ? 'Saving…' : editingOrderId ? 'Save Order Changes' : 'Save Draft Order'}</button>
+              {editingOrderId && <button type="button" className="btn" disabled={savingOrder} onClick={() => {
+                setEditingOrderId(null);
+                setDraftLines([]);
+                setOrderNotes('');
+                setSaveError(null);
+                resetOrderLine();
+              }}>Stop Editing</button>}
             </div>
           </form>
         </SectionCard>
       )}
 
-      {receivingOrder && (
+      {canManageOrders && receivingOrder && (
         <SectionCard
           title={`Receive Delivery — PO #${receivingOrder.id}`}
           actions={
@@ -261,11 +312,11 @@ export function PurchaseOrdersPage() {
           ) : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>PO #</th><th>Supplier</th><th>Status</th><th>Lines</th><th>Actions</th></tr></thead>
+                <thead><tr><th>PO #</th><th>Supplier</th><th>Status</th><th>Lines</th>{canManageOrders && <th>Actions</th>}</tr></thead>
                 <tbody>
                   {filteredOrders.map((po) => (
                     <tr key={po.id}>
-                      <td><strong>#{po.id}</strong><br /><small>{po.reference || ''}</small></td>
+                      <td><strong>#{po.id}</strong></td>
                       <td>{po.supplierName}</td>
                       <td><StatusBadge status={po.orderStatus} /></td>
                       <td>
@@ -273,13 +324,14 @@ export function PurchaseOrdersPage() {
                           <div key={l.id}>{l.productName}: ordered {l.quantityOrdered}, received {l.quantityReceived}</div>
                         ))}
                       </td>
-                      <td>
+                      {canManageOrders && <td>
                         <div className="table-actions">
-                          {user?.role === 'Pharmacist' && po.orderStatus === 'draft' && (
+                          {po.orderStatus === 'draft' && (
                             <>
-                              <button type="button" className="btn" onClick={() => {
-                                setEditingOrderId(po.id); setSupplierId(po.supplierId); setExpectedDeliveryDate(po.expectedDeliveryDate ?? '');
-                                setOrderReference(po.reference ?? ''); setOrderNotes(po.notes ?? '');
+                              <button type="button" className="btn" disabled={savingOrder} onClick={() => {
+                                setEditingOrderId(po.id); setSupplierId(po.supplierId); setOrderNotes(po.notes ?? '');
+                                setSaveError(null);
+                                resetOrderLine();
                                 setDraftLines(po.lines.map((l) => ({ productId: l.productId, quantityOrdered: l.quantityOrdered, expectedUnitCost: l.expectedUnitCost })));
                               }}>Edit Draft</button>
                               <button type="button" className="btn btn-danger" onClick={() => setCancellingOrder(po)}>Cancel Order</button>
@@ -288,7 +340,7 @@ export function PurchaseOrdersPage() {
                               </button>
                             </>
                           )}
-                          {user?.role === 'Pharmacist' && (po.orderStatus === 'submitted' || po.orderStatus === 'partially_received') && (
+                          {(po.orderStatus === 'submitted' || po.orderStatus === 'partially_received') && (
                             <button type="button" className="btn btn-primary" onClick={() => {
                               setReceivingOrder(po);
                               setReceiveFields(Object.fromEntries(po.lines.map((l) => [l.id, { quantity: '', lotNumber: '', expiryDate: '', unitCost: l.expectedUnitCost, discrepancyReason: '' }])));
@@ -297,7 +349,7 @@ export function PurchaseOrdersPage() {
                             </button>
                           )}
                         </div>
-                      </td>
+                      </td>}
                     </tr>
                   ))}
                 </tbody>
@@ -308,7 +360,7 @@ export function PurchaseOrdersPage() {
       )}
 
       <PromptDialog
-        open={Boolean(cancellingOrder)}
+        open={canManageOrders && Boolean(cancellingOrder)}
         tone="danger"
         title={cancellingOrder ? `Cancel Purchase Order #${cancellingOrder.id}` : 'Cancel Purchase Order'}
         subtitle={cancellingOrder?.supplierName}

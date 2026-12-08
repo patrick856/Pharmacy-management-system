@@ -86,7 +86,7 @@ Use the latest security patch within each selected release line and commit front
 
 ## 6. Roles and workflow rules
 
-- **Admin:** manages users, role assignments, system configuration, audit review, and system-wide aggregate reports. Admin sees aggregate prescription counts only, with no patient-specific prescription details.
+- **Admin:** manages users, role assignments, system configuration, audit review, and system-wide aggregate reports. Admin has read-only access to patient names and prescription details in the queue.
 - **Pharmacist:** searches the catalogue, handles prescription review and dispensing, performs cashier duties, and processes customer refunds/returns.
 - **Inventory:** maintains the product catalogue, suppliers, purchase orders, goods receiving, batches, stock counts/adjustments, quarantine, supplier returns, and inventory reports.
 - Permissions are role-based. There is no per-user record ownership rule.

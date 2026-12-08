@@ -28,7 +28,7 @@ After sign-in, show a role-specific navigation menu. Hide unavailable actions in
 | Dashboard | Yes | Yes | Yes |
 | Product search/catalogue | View | View | View and maintain (per the Role and Permissions Matrix) |
 | Sales/checkout | Summary only | Yes | No |
-| Prescription queue | Aggregate only | Yes | No |
+| Prescription queue | Read-only details | Yes | No |
 | Suppliers and purchase orders | View | No | Yes |
 | Deliveries/receiving | View | No | Yes |
 | Batches and stock movements | View | View task-relevant details | Yes |
@@ -56,7 +56,7 @@ Navigation follows the Role and Permissions Matrix. Do not create a separate Cas
 | UI-09 | Stock count/adjustment | Inventory | Record count changes, damage, or wastage; `/stock-adjustments` |
 | UI-10 | Checkout | Pharmacist | Search/add items, collect payment, complete sale; `/sales/checkout` |
 | UI-11 | Sale detail/return | Pharmacist; Admin summary | View receipt or process permitted refund/void; `/sales/{id}` |
-| UI-12 | Prescription queue | Pharmacist; Admin aggregate | Find prescriptions by status and date; `/prescriptions/queue` |
+| UI-12 | Prescription queue | Pharmacist; Admin read-only | Find prescriptions by patient, item, and status; `/prescriptions/queue` |
 | UI-13 | Prescription detail/review/dispense | Pharmacist | Record source details, review, prepare, and dispense; `/prescriptions/{id}` |
 | UI-14 | Reports | Role-specific | View permitted sales, inventory, purchasing, and work-queue reports |
 | UI-15 | User management | Admin | Create/update/deactivate accounts and assign roles |
@@ -152,7 +152,7 @@ Each summary should link to the relevant filtered list. Display timestamps and d
 
 ### UI-12/UI-13 — Prescription queue and detail
 
-- Queue filters by agreed status, date, and search fields. Pharmacist sees the work details; Admin sees aggregate counts only under the role policy.
+- The queue supports status filters and search by prescription number, patient, or item. Admin sees read-only patient names and prescription details. Pharmacist can manage the workflow.
 - Detail screen displays source information and directions exactly as entered; missing/unclear items are flagged for clarification.
 - Review action requires a selected outcome and, where needed, a note. Do not present automatic clinical suggestions.
 - Dispense form shows prescribed, previously dispensed, remaining, and proposed quantities separately.
@@ -226,4 +226,4 @@ Each summary should link to the relevant filtered list. Display timestamps and d
 - Format money in EGP, quantities with their units, dates as `YYYY-MM-DD` in forms, and timestamps for Africa/Cairo time.
 - Use the canonical status values from the Data Dictionary. Report export is excluded; receipts have print-friendly views.
 - Apply FEFO automatically for sale and dispense batch allocation. The interface displays the assigned batches and does not offer manual override.
-- Apply the finalized role matrix: Inventory maintains the catalogue and stock; Pharmacist handles prescriptions and checkout; Admin manages accounts/configuration and sees aggregate prescription counts only.
+- Follow the role matrix for operational permissions. Pharmacist manages prescriptions and checkout. Admin manages accounts and configuration and can read prescription details in the queue.

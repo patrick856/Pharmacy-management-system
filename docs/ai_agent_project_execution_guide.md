@@ -75,7 +75,7 @@ Implement the baseline below as documented. Recheck the named source documents f
 - **Checkout:** Direct atomic checkout, one completed cash or card payment per sale. No tax, discount, or split-tender processing. Receipts have print-friendly views; report export is excluded.
 - **Included workflows:** Customer and supplier returns, recall/quarantine controls, partial receiving, partial dispensing, and fictional demonstration data.
 - **Quarantine release:** Inventory requests release; Admin approves or rejects with reason and audit history.
-- **Prescription privacy:** Pharmacist handles prescription details. Admin may see aggregate prescription counts only, with no patient-specific prescription details.
+- **Prescription access:** Pharmacist manages prescriptions. Admin can read patient names and prescription details in the queue. The report returns aggregate counts.
 - **Integrations/deployment:** No external integrations or multi-instance/cloud deployment are part of the baseline unless a source document is explicitly updated by the user/team.
 
 ## 6. End-to-end implementation sequence
@@ -151,7 +151,7 @@ Complete the stages in order. Keep changes small and traceable. At each stage, i
 ### Stage 9 — Integrate and verify
 
 - Verify frontend DTOs match the API contract and backend models; verify backend models/migrations match the database design and data dictionary.
-- Exercise role permissions through direct API requests as well as the UI. Confirm Admin cannot receive patient-specific prescription data.
+- Exercise role permissions through direct API requests as well as the UI. Confirm Admin can read queue details and that prescription workflow actions require the Pharmacist role.
 - Verify atomic checkout, one cash/card payment, FEFO allocation, concurrent stock protection, idempotent retries, partial receipt/dispense, return limits, quarantine release approval, audit history, and status transitions against the documents.
 - Test AVL insertion, rotations, duplicate keys, deletion/update behavior if needed, normalization, and sorted/reverse/randomized lookup comparisons.
 - Use the selected tools: xUnit for backend and Vitest/React Testing Library for frontend. Use fictional data only.

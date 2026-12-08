@@ -186,4 +186,4 @@ Maintain a traceability table in the test plan: **requirement ID â†’ UI screen â
 - Batch balance is stored and updated transactionally with the movement ledger. Medicine batches require expiry dates; non-medicine expiry may be null. Batch uniqueness is product + supplier + lot number + expiry date.
 - Payments are one cash or card method per sale. Checkout is direct and atomic; tax, discounts, split tender, and report export are excluded. Receipts are print-friendly.
 - FEFO allocation is automatic. Both customer and supplier returns, recall/quarantine controls, partial receiving, and partial dispensing are included. Quarantine release requires Inventory request and Admin approval.
-- Admin sees only aggregate prescription counts and no patient-specific prescription details. Permissions are role-based without per-user record ownership.
+- Admin can read patient names and prescription details in the queue. Prescription reports provide aggregate counts. Permissions are role-based without per-user record ownership.

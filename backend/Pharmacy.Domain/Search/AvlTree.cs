@@ -4,7 +4,10 @@ public sealed record AvlLookupResult(
     IReadOnlyList<long> ProductIds,
     int Comparisons,
     int TreeHeight,
-    int KeyCount);
+    int KeyCount)
+{
+    public bool IsSuccessor { get; init; }
+}
 
 /// <summary>
 /// Self-balancing AVL tree storing normalized exact catalogue keys mapped to one or more product IDs.
@@ -60,7 +63,11 @@ public sealed class AvlTree
         KeyCount = 0;
     }
 
-    public AvlLookupResult SearchExact(string rawQuery)
+    public AvlLookupResult SearchExact(string rawQuery) => Search(rawQuery, includeSuccessor: false);
+
+    public AvlLookupResult SearchAtOrAfter(string rawQuery) => Search(rawQuery, includeSuccessor: true);
+
+    private AvlLookupResult Search(string rawQuery, bool includeSuccessor)
     {
         var key = KeyNormalizer.Normalize(rawQuery);
         if (string.IsNullOrEmpty(key))
@@ -69,6 +76,7 @@ public sealed class AvlTree
         }
 
         int comparisons = 0;
+        Node? successor = null;
         var current = _root;
         while (current is not null)
         {
@@ -79,7 +87,21 @@ public sealed class AvlTree
                 var ids = current.ProductIds.OrderBy(id => id).ToArray();
                 return new AvlLookupResult(ids, comparisons, Height, KeyCount);
             }
-            current = cmp < 0 ? current.Left : current.Right;
+            if (cmp < 0)
+            {
+                successor = current;
+                current = current.Left;
+            }
+            else
+            {
+                current = current.Right;
+            }
+        }
+
+        if (includeSuccessor && successor is not null)
+        {
+            var ids = successor.ProductIds.OrderBy(id => id).ToArray();
+            return new AvlLookupResult(ids, comparisons, Height, KeyCount) { IsSuccessor = true };
         }
 
         return new AvlLookupResult(Array.Empty<long>(), comparisons, Height, KeyCount);

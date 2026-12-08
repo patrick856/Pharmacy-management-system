@@ -26,38 +26,53 @@ public sealed class WorkflowAndIntegrityTests
     public async Task MedicineSeed_UpgradesInitializedDatabaseAndPreservesStockOnRestart()
     {
         await using var db = CreateInMemoryDb();
+        var role = new Role { RoleName = RoleNames.Admin };
+        db.Roles.Add(role);
+        await db.SaveChangesAsync();
+        var passwords = new PasswordService();
+        await DatabaseSeeder.SeedAsync(db, passwords);
+        Assert.Equal(3340, await db.Products.CountAsync());
+        Assert.Equal(0, await db.Batches.CountAsync());
+
         var admin = new UserAccount
         {
             Username = "demo.admin",
             FullName = "Existing Demo Admin",
-            Role = new Role { RoleName = RoleNames.Admin }
+            Role = role
         };
         db.UserAccounts.Add(admin);
         await db.SaveChangesAsync();
 
-        var passwords = new PasswordService();
-        await DatabaseSeeder.SeedAsync(db, passwords);
-
-        Assert.Equal(3340, await db.Products.CountAsync());
-        Assert.Equal(3340, await db.Products.Select(p => p.Barcode).Distinct().CountAsync());
-        Assert.Equal(748, await db.Batches.CountAsync());
-        Assert.Equal(748, await db.StockMovements.CountAsync());
-        Assert.Equal(1, await db.UserAccounts.CountAsync());
-
-        var stockedPack = await db.Products.Include(p => p.Batches)
-            .ThenInclude(b => b.StockMovements)
+        var stockedPack = await db.Products
             .SingleAsync(p => p.GenericName == "Cetirizine" && p.Strength == "10 mg" && p.PackSize == "10 tablets");
-        var batch = Assert.Single(stockedPack.Batches);
-        Assert.Equal(batch.QuantityReceived, Assert.Single(batch.StockMovements).QuantityDelta);
-        batch.QuantityAvailable -= 1;
-        var remaining = batch.QuantityAvailable;
+        var today = CairoClock.TodayInCairo();
+        var existingBatch = new Batch
+        {
+            ProductId = stockedPack.ProductId, LotNumber = "PREVIOUSLY-STOCKED",
+            ReceivedDate = today.AddDays(-1), ExpiryDate = today.AddDays(180),
+            QuantityReceived = 20m, QuantityAvailable = 6m, UnitCost = 15m
+        };
+        db.Batches.Add(existingBatch);
         await db.SaveChangesAsync();
 
         await DatabaseSeeder.SeedAsync(db, passwords);
 
         Assert.Equal(3340, await db.Products.CountAsync());
-        Assert.Equal(748, await db.StockMovements.CountAsync());
-        Assert.Equal(remaining, await db.Batches.Where(b => b.BatchId == batch.BatchId)
+        Assert.Equal(3340, await db.Products.Select(p => p.Barcode).Distinct().CountAsync());
+        Assert.Equal(3340, await db.Batches.CountAsync());
+        Assert.Equal(3339, await db.StockMovements.CountAsync());
+        Assert.Equal(1, await db.UserAccounts.CountAsync());
+        Assert.InRange(await db.Batches.CountAsync(b => b.QuantityAvailable <= 10m), 100, 220);
+        var receivedPack = await db.Products.Include(p => p.Batches).ThenInclude(b => b.StockMovements)
+            .SingleAsync(p => p.GenericName == "Cetirizine" && p.Strength == "10 mg" && p.PackSize == "14 tablets");
+        var receivedBatch = Assert.Single(receivedPack.Batches);
+        Assert.Equal(receivedBatch.QuantityReceived, Assert.Single(receivedBatch.StockMovements).QuantityDelta);
+
+        await DatabaseSeeder.SeedAsync(db, passwords);
+
+        Assert.Equal(3340, await db.Products.CountAsync());
+        Assert.Equal(3339, await db.StockMovements.CountAsync());
+        Assert.Equal(6m, await db.Batches.Where(b => b.ProductId == stockedPack.ProductId)
             .Select(b => b.QuantityAvailable).SingleAsync());
     }
 

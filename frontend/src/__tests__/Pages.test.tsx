@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuditLogsPage } from '../pages/AuditLogsPage';
 import { BatchesPage } from '../pages/BatchesPage';
 import { DashboardPage } from '../pages/DashboardPage';
 import { PrescriptionsPage } from '../pages/PrescriptionsPage';
+import { PurchaseOrdersPage } from '../pages/PurchaseOrdersPage';
 import { SalesPage } from '../pages/SalesPage';
 import { SuppliersPage } from '../pages/SuppliersPage';
 import { UsersPage } from '../pages/UsersPage';
@@ -35,6 +36,9 @@ vi.mock('../services/pharmacyApi', () => ({
     listBatches: vi.fn(),
     listSuppliers: vi.fn(),
     listProducts: vi.fn(),
+    listPurchaseOrders: vi.fn(),
+    createPurchaseOrder: vi.fn(),
+    updatePurchaseOrder: vi.fn(),
     listSales: vi.fn(),
     getPrescriptionQueue: vi.fn(),
     listUsers: vi.fn(),
@@ -233,25 +237,14 @@ describe('Redesigned Pages Across Roles', () => {
     expect(screen.getByText('Void Sale #55')).toBeInTheDocument();
   });
 
-  it('enforces Admin aggregate view vs Pharmacist full queue on PrescriptionsPage', async () => {
-    vi.mocked(pharmacyApi.getPrescriptionQueue).mockResolvedValue({
-      data: { totalCount: 4, countsByStatus: { pending_review: 3, ready: 1 } },
-    });
-
-    const { rerender } = render(
-      <MemoryRouter>
-        <PrescriptionsPage />
-      </MemoryRouter>,
-    );
-
-    expect(await screen.findByText('Prescription Work Queue (Aggregate Only)')).toBeInTheDocument();
-
-    mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
+  it('shows prescription details to Admin and keeps workflow actions available to Pharmacist', async () => {
     vi.mocked(pharmacyApi.getPrescriptionQueue).mockResolvedValue({
       data: [
         {
           id: '7',
           patientName: 'Fictional Patient',
+          prescriberName: 'Dr. Demo',
+          issueDate: '2026-12-07',
           source: 'paper',
           prescriptionStatus: 'pending_review',
           createdAt: '2026-12-08T10:00:00Z',
@@ -273,16 +266,97 @@ describe('Redesigned Pages Across Roles', () => {
       ],
     });
 
-    rerender(
+    const { rerender } = render(
       <MemoryRouter>
         <PrescriptionsPage />
       </MemoryRouter>,
     );
 
     expect(await screen.findByText('Fictional Patient')).toBeInTheDocument();
+    expect(screen.getByText('Prescriber: Dr. Demo')).toBeInTheDocument();
+    expect(screen.getByText('Issued: 2026-12-07')).toBeInTheDocument();
+    expect(screen.getByText('Directions: 1 tab twice daily')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add to Review Queue' })).not.toBeInTheDocument();
+
+    mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
+    rerender(
+      <MemoryRouter>
+        <PrescriptionsPage />
+      </MemoryRouter>,
+    );
+
     fireEvent.click(screen.getByRole('button', { name: 'Correct details' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Correct Prescription #7')).toBeInTheDocument();
+  });
+
+  it('shows the purchase order ledger without management controls for Admin', async () => {
+    vi.mocked(pharmacyApi.listPurchaseOrders).mockResolvedValue({
+      data: [{ id: '12', supplierId: '3', supplierName: 'Cairo Med', orderStatus: 'draft', orderedAt: '2026-12-08T10:00:00Z', lines: [] }],
+    });
+    const { rerender } = render(<PurchaseOrdersPage />);
+
+    expect(await screen.findByText('Cairo Med')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Draft' })).not.toBeInTheDocument();
+
+    mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
+    rerender(<PurchaseOrdersPage />);
+    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit Draft' })).toBeInTheDocument();
+  });
+
+  it('saves a new order with the selected product and blank notes', async () => {
+    mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
+    vi.mocked(pharmacyApi.listPurchaseOrders).mockResolvedValue({ data: [] });
+    vi.mocked(pharmacyApi.listProducts).mockResolvedValue({ data: [{
+      id: '2', productCode: 'MED-002', brandName: 'Demo Medicine', unitOfMeasure: 'pack',
+      category: 'medicine', prescriptionClass: 'OTC', salePrice: '50.00', currencyCode: 'EGP',
+      isActive: true, saleableQuantity: '20', availability: 'in_stock', aliases: [],
+    }] });
+    vi.mocked(pharmacyApi.createPurchaseOrder).mockResolvedValue({
+      data: { id: '12', supplierId: '3', supplierName: 'Cairo Med', orderStatus: 'draft', orderedAt: '2026-12-08T10:00:00Z', lines: [] },
+    });
+
+    render(<PurchaseOrdersPage />);
+    await screen.findByRole('option', { name: 'Demo Medicine' });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Supplier' }), { target: { value: '3' } });
+    const save = screen.getByRole('button', { name: 'Save Draft Order' });
+    fireEvent.click(save);
+    expect(screen.getByRole('alert')).toHaveTextContent('Select at least one product');
+    expect(pharmacyApi.createPurchaseOrder).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Product' }), { target: { value: '2' } });
+    fireEvent.click(save);
+    expect(await screen.findByText('Draft purchase order created.')).toBeInTheDocument();
+    expect(pharmacyApi.createPurchaseOrder).toHaveBeenCalledWith({
+      supplierId: '3', notes: null, lines: [{ productId: '2', quantityOrdered: '1', expectedUnitCost: '0.00' }],
+    });
+    expect(screen.queryByLabelText('Expected delivery')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Reference')).not.toBeInTheDocument();
+  });
+
+  it('saves draft edits while clearing optional notes and leaving legacy fields out of the request', async () => {
+    mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
+    const order = {
+      id: '12', supplierId: '3', supplierName: 'Cairo Med', orderStatus: 'draft' as const,
+      orderedAt: '2026-12-08T10:00:00Z', expectedDeliveryDate: '2026-12-15', reference: 'OLD-12', notes: 'Old note',
+      lines: [{ id: '1', productId: '2', productName: 'Demo Medicine', unitOfMeasure: 'pack',
+        quantityOrdered: '2', quantityReceived: '0', quantityRemaining: '2', expectedUnitCost: '10.00', lineStatus: 'open' }],
+    };
+    vi.mocked(pharmacyApi.listPurchaseOrders).mockResolvedValue({ data: [order] });
+    vi.mocked(pharmacyApi.updatePurchaseOrder).mockResolvedValue({ data: order });
+
+    render(<PurchaseOrdersPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Draft' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Notes (optional)' }), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Order Changes' }));
+
+    await waitFor(() => expect(pharmacyApi.updatePurchaseOrder).toHaveBeenCalledWith('12', {
+      notes: '', lines: [{ productId: '2', quantityOrdered: '2', expectedUnitCost: '10.00' }],
+    }));
+    expect(await screen.findByText('Draft purchase order #12 updated.')).toBeInTheDocument();
   });
 
   it('renders UsersPage and AuditLogsPage for Admin with custom modals', async () => {

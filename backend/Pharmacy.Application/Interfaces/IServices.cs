@@ -46,7 +46,7 @@ public interface IAvlProductIndex
     Task RebuildFromDatabaseAsync(IPharmacyDbContext db, CancellationToken ct = default);
     void UpsertProduct(Product product);
     void RemoveProduct(long productId, IEnumerable<string> keys);
-    AvlLookupResult SearchExact(string query);
+    AvlLookupResult SearchAtOrAfter(string query);
     (int KeyCount, int TreeHeight, bool IsBalanced) GetStats();
 }
 

@@ -18,9 +18,9 @@ internal static class DemoMedicineCatalog
         var existing = await db.Products.AsNoTracking()
             .Where(p => p.ProductCode.StartsWith(CodePrefix)
                 || (p.Barcode != null && p.Barcode.StartsWith(BarcodePrefix)))
-            .Select(p => new { p.ProductCode, p.Barcode })
+            .Select(p => new { p.ProductId, p.ProductCode, p.Barcode, p.SalePrice, p.IsActive, HasBatches = p.Batches.Any() })
             .ToListAsync(ct);
-        var codes = existing.Select(p => p.ProductCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var productsByCode = existing.ToDictionary(p => p.ProductCode, StringComparer.OrdinalIgnoreCase);
         var barcodes = existing.Select(p => p.Barcode).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var actorId = await db.UserAccounts.AsNoTracking()
@@ -35,7 +35,6 @@ internal static class DemoMedicineCatalog
 
         var now = DateTime.UtcNow;
         var today = CairoClock.TodayInCairo();
-        var additions = new List<Product>();
         using var resource = typeof(DemoMedicineCatalog).Assembly.GetManifestResourceStream(ResourceName)
             ?? throw new InvalidOperationException($"Missing seed resource {ResourceName}.");
         using var reader = new StreamReader(resource);
@@ -67,7 +66,22 @@ internal static class DemoMedicineCatalog
                     var identifier = Convert.ToHexString(hash.AsSpan(0, 10));
                     var code = CodePrefix + identifier;
                     var barcode = BarcodePrefix + identifier;
-                    if (codes.Contains(code) || barcodes.Contains(barcode)) continue;
+                    // Keep the original lead packs at their normal stock level and sample low stock from the other sizes.
+                    var lowStock = packIndex != 0 && hash[15] < 16;
+
+                    if (productsByCode.TryGetValue(code, out var existingProduct))
+                    {
+                        if (actorId is long existingStockActorId && existingProduct.IsActive && !existingProduct.HasBatches
+                            && string.Equals(existingProduct.Barcode, barcode, StringComparison.OrdinalIgnoreCase))
+                        {
+                            var batch = MakeOpeningBatch(code, hash, existingProduct.SalePrice, lowStock, existingStockActorId);
+                            batch.ProductId = existingProduct.ProductId;
+                            db.Batches.Add(batch);
+                        }
+                        continue;
+                    }
+
+                    if (!barcodes.Add(barcode)) continue;
 
                     var price = 25m + hash[10] % 25 + packIndex * 25m + (hash[11] % 4) * 0.25m;
                     var product = new Product
@@ -92,45 +106,45 @@ internal static class DemoMedicineCatalog
                     var alias = $"{genericName} {strength} {dosageForm} {pack}";
                     product.Aliases.Add(new ProductAlias { AliasText = alias, NormalizedAlias = KeyNormalizer.Normalize(alias) });
 
-                    if (packIndex == 0 && actorId is long userId)
+                    if (actorId is long userId)
                     {
-                        var quantity = 12m + hash[12] % 49;
-                        var batch = new Batch
-                        {
-                            SupplierId = supplierIds.Count == 0 ? null : supplierIds[hash[13] % supplierIds.Count],
-                            LotNumber = $"LOT-{identifier}",
-                            ReceivedDate = today,
-                            ExpiryDate = today.AddDays(180 + hash[14]),
-                            QuantityReceived = quantity,
-                            QuantityAvailable = quantity,
-                            UnitCost = decimal.Round(price * 0.65m, 2),
-                            Status = BatchStatuses.Available,
-                            CreatedAt = now
-                        };
-                        batch.StockMovements.Add(new StockMovement
-                        {
-                            UserId = userId,
-                            MovementType = StockMovementTypes.Receipt,
-                            QuantityDelta = quantity,
-                            Reason = "Fictional demo medicine receipt",
-                            OccurredAt = now,
-                            SourceType = "seed",
-                            SourceId = code
-                        });
-                        product.Batches.Add(batch);
+                        product.Batches.Add(MakeOpeningBatch(code, hash, price, lowStock, userId));
                     }
 
-                    additions.Add(product);
-                    codes.Add(code);
-                    barcodes.Add(barcode);
+                    db.Products.Add(product);
                 }
             }
         }
 
-        if (additions.Count == 0) return;
-
-        db.Products.AddRange(additions);
         await db.SaveChangesAsync(ct);
+
+        Batch MakeOpeningBatch(string code, byte[] hash, decimal price, bool lowStock, long userId)
+        {
+            var quantity = lowStock ? 1m + hash[12] % 8 : 12m + hash[12] % 49;
+            var batch = new Batch
+            {
+                SupplierId = supplierIds.Count == 0 ? null : supplierIds[hash[13] % supplierIds.Count],
+                LotNumber = $"LOT-{code[CodePrefix.Length..]}",
+                ReceivedDate = today,
+                ExpiryDate = today.AddDays(180 + hash[14]),
+                QuantityReceived = quantity,
+                QuantityAvailable = quantity,
+                UnitCost = decimal.Round(price * 0.65m, 2),
+                Status = BatchStatuses.Available,
+                CreatedAt = now
+            };
+            batch.StockMovements.Add(new StockMovement
+            {
+                UserId = userId,
+                MovementType = StockMovementTypes.Receipt,
+                QuantityDelta = quantity,
+                Reason = "Fictional demo medicine receipt",
+                OccurredAt = now,
+                SourceType = "seed",
+                SourceId = code
+            });
+            return batch;
+        }
     }
 
     private static string[] PacksFor(string dosageForm) => dosageForm switch

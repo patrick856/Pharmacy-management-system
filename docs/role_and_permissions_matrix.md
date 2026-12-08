@@ -24,7 +24,7 @@ The application has exactly three roles: **Admin**, **Pharmacist**, and **Invent
 | **—** | No access |
 Role permissions apply system-wide; record ownership is not restricted to the creator.
 
-“Admin” has system administration responsibilities, but does not automatically get access to prescription directions or unnecessary patient details. Separate operational role duties remain with Pharmacist and Inventory. Any exception must be agreed and documented before coding.
+“Admin” has system administration responsibilities and can read patient names and prescription details in the prescription queue. The Pharmacist manages the prescription workflow.
 
 ## 3. Role summary
 
@@ -57,7 +57,7 @@ Role permissions apply system-wide; record ownership is not restricted to the cr
 | Create/update prescription and prescription lines | — | C/R/U | — | Pharmacist only. Amendments must preserve history. |
 | Review/approve prescription for preparation | — | A | — | Pharmacist records review; system does not make clinical decisions. |
 | Record full/partial dispense and batch allocation | — | X/A | — | Pharmacist; stock and dispense records commit together. |
-| View prescription queue/status | Limited aggregate | R | — | Admin may see non-identifying operational counts only; no directions or patient notes by default. |
+| View prescription queue/status | R (read-only details) | R | — | Admin sees patient names, prescription metadata, directions, and line quantities. Pharmacist also sees dates of birth, review notes, and dispense history. |
 | Create sale and sale lines | R (summary) | C/X | — | Pharmacist performs cashier duties. |
 | Record payment and issue/reprint receipt | R (summary) | C/X | — | Payment details are limited; do not store full payment-card credentials. |
 | Void/refund sale | X/A | X/A | - | Admin or Pharmacist records a reason and links the action to the original sale. |
@@ -76,7 +76,7 @@ Role permissions apply system-wide; record ownership is not restricted to the cr
 4. Users have individual accounts. Shared accounts are not allowed.
 5. Every sensitive action records the actor and timestamp; actions that change stock, cancel/refund, alter permissions, or release quarantined stock also require a reason where applicable.
 6. Historical sales, prescription, audit, and stock records are not physically deleted. Use a permitted cancellation, reversal, deactivation, or status transition.
-7. Admin access to system functions does not imply routine access to prescription directions, patient notes, or payment secrets.
+7. Admin may read prescription directions in the queue. Review notes and dispense history remain limited to the Pharmacist. Payment secrets are outside the application scope.
 8. Inventory cannot complete prescription review or dispensing. Pharmacist cannot alter supplier receiving or stock counts unless the team explicitly adds and tests that permission.
 9. Reports must enforce the same role limits as the screens that display the underlying data. Report export is excluded; receipts have print-friendly views.
 10. Any role or permission change must update this matrix, the API authorization rules, the UI behavior, and related tests together.
@@ -97,7 +97,7 @@ Role permissions apply system-wide; record ownership is not restricted to the cr
 
 ## 7. Authorization rules
 
-- Admin manages accounts, role assignments, non-clinical configuration, audit review, and aggregate reports. Admin cannot view patient-specific prescription details or patient records.
+- Admin manages accounts, role assignments, non-clinical configuration, audit review, and aggregate reports. Admin can read patient names and prescription details in the queue.
 - Pharmacist manages prescription workflows and cashier duties, including sales, payments, receipts, and permitted customer returns/refunds.
 - Inventory maintains catalogue records and manages suppliers, purchase orders, goods receiving, batch inventory, counts/adjustments, quarantine, supplier returns, and inventory reports.
 - Inventory can quarantine a batch and submit a release request. A different Admin account approves or rejects release; both actions record actor, time, and reason.

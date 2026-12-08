@@ -37,6 +37,28 @@ public sealed class AvlTreeTests
     }
 
     [Fact]
+    public void SearchAtOrAfter_ReturnsExactKeyOrSmallestGreaterKey()
+    {
+        var tree = new AvlTree();
+        tree.Insert("Amlodipine", 1);
+        tree.Insert("Acamprosate", 2);
+        tree.Insert("Ampicillin", 3);
+        tree.Insert("Amaryl", 4);
+        tree.Insert("Amaryl", 5);
+
+        var successor = tree.SearchAtOrAfter("  AM  ");
+        Assert.Equal(new[] { 4L, 5L }, successor.ProductIds);
+        Assert.True(successor.IsSuccessor);
+        Assert.InRange(successor.Comparisons, 1, tree.Height);
+
+        var exact = tree.SearchAtOrAfter("Amaryl");
+        Assert.Equal(new[] { 4L, 5L }, exact.ProductIds);
+        Assert.False(exact.IsSuccessor);
+        Assert.Empty(tree.SearchAtOrAfter("zzz").ProductIds);
+        Assert.Empty(tree.SearchExact("am").ProductIds);
+    }
+
+    [Fact]
     public void Remove_ProductIdFromDuplicateAndUniqueKeys_PreservesBalance()
     {
         var tree = new AvlTree();

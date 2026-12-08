@@ -435,8 +435,8 @@ public sealed class PrescriptionService
         return new PrescriptionAggregateQueueDto(grouped.Sum(x => x.Count), dict);
     }
 
-    public async Task<(IReadOnlyList<PrescriptionDetailDto> Items, PagedMeta Meta)> GetQueueForPharmacistAsync(
-        string? status, int page, int pageSize, CancellationToken ct)
+    public async Task<(IReadOnlyList<PrescriptionDetailDto> Items, PagedMeta Meta)> GetQueueAsync(
+        string? status, int page, int pageSize, bool includeWorkflowDetails, CancellationToken ct)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -444,9 +444,13 @@ public sealed class PrescriptionService
         IQueryable<Prescription> q = _db.Prescriptions.AsNoTracking()
             .Include(p => p.Patient)
             .Include(p => p.Prescriber)
-            .Include(p => p.Lines).ThenInclude(l => l.DispenseLines)
-            .Include(p => p.Dispenses).ThenInclude(d => d.DispensedByUser)
-            .Include(p => p.Dispenses).ThenInclude(d => d.Lines).ThenInclude(dl => dl.Allocations).ThenInclude(a => a.Batch);
+            .Include(p => p.Lines).ThenInclude(l => l.DispenseLines);
+
+        if (includeWorkflowDetails)
+        {
+            q = q.Include(p => p.Dispenses).ThenInclude(d => d.DispensedByUser)
+                .Include(p => p.Dispenses).ThenInclude(d => d.Lines).ThenInclude(dl => dl.Allocations).ThenInclude(a => a.Batch);
+        }
 
         if (!string.IsNullOrWhiteSpace(status)) q = q.Where(p => p.PrescriptionStatus == status);
 
@@ -454,7 +458,7 @@ public sealed class PrescriptionService
         var list = await q.OrderByDescending(p => p.CreatedAt)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
 
-        return (list.Select(MapDetail).ToList(), new PagedMeta(page, pageSize, total));
+        return (list.Select(p => MapDetail(p, includeWorkflowDetails)).ToList(), new PagedMeta(page, pageSize, total));
     }
 
     public async Task<PrescriptionDetailDto> GetByIdAsync(long id, CancellationToken ct)
@@ -783,7 +787,7 @@ public sealed class PrescriptionService
         return await GetByIdAsync(rxId, ct);
     }
 
-    private static PrescriptionDetailDto MapDetail(Prescription p)
+    private static PrescriptionDetailDto MapDetail(Prescription p, bool includeWorkflowDetails = true)
     {
         var flags = new List<string>();
         if (p.PrescriberId is null) flags.Add("Missing prescriber reference — pharmacist review required.");
@@ -793,14 +797,14 @@ public sealed class PrescriptionService
         return new PrescriptionDetailDto(
             p.PrescriptionId.ToString(),
             p.Patient.DisplayName,
-            p.Patient.DateOfBirth.HasValue ? Formatting.Date(p.Patient.DateOfBirth.Value) : null,
+            includeWorkflowDetails && p.Patient.DateOfBirth.HasValue ? Formatting.Date(p.Patient.DateOfBirth.Value) : null,
             p.Prescriber?.DisplayName,
             p.IssueDate.HasValue ? Formatting.Date(p.IssueDate.Value) : null,
             p.Source,
             p.PrescriptionStatus,
             Formatting.Timestamp(p.CreatedAt),
             p.ReviewedAt.HasValue ? Formatting.Timestamp(p.ReviewedAt.Value) : null,
-            p.ReviewNote,
+            includeWorkflowDetails ? p.ReviewNote : null,
             flags,
             p.Lines.Select(l =>
             {
@@ -816,7 +820,7 @@ public sealed class PrescriptionService
                     Formatting.Quantity(remaining),
                     l.LineStatus);
             }).ToList(),
-            p.Dispenses.Select(d => new DispenseSummaryDto(
+            includeWorkflowDetails ? p.Dispenses.Select(d => new DispenseSummaryDto(
                 d.DispenseId.ToString(),
                 d.DispensedByUser.FullName,
                 d.DispenseStatus,
@@ -835,6 +839,6 @@ public sealed class PrescriptionService
                         expiryDate = a.Batch.ExpiryDate.HasValue ? Formatting.Date(a.Batch.ExpiryDate.Value) : null,
                         quantityAllocated = Formatting.Quantity(a.QuantityAllocated)
                     })
-                }).ToList())).ToList());
+                }).ToList())).ToList() : []);
     }
 }

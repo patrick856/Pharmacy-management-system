@@ -2,12 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Modal, PromptDialog } from '../components/Modal';
 import modalStyles from '../components/Modal.module.css';
 import { EmptyState, LoadingSkeleton, PageHeader, SectionCard, StatCard } from '../components/PageUI';
-import { SegmentedBar } from '../components/reports/ReportWidgets';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { pharmacyApi } from '../services/pharmacyApi';
 import pageStyles from '../styles/PageUI.module.css';
-import type { PrescriptionAggregateQueue, PrescriptionDetail, ProductSummary } from '../types/api';
+import type { PrescriptionDetail, ProductSummary } from '../types/api';
 import { createIdempotencyKey } from '../utils/formatters';
 
 const REVIEW_OUTCOME_LABEL: Record<string, string> = {
@@ -16,20 +15,11 @@ const REVIEW_OUTCOME_LABEL: Record<string, string> = {
   awaiting_stock: 'Awaiting Stock',
 };
 
-const RX_COLORS: Record<string, string> = {
-  pending_review: '#9a6700',
-  ready: '#1a7f37',
-  partially_dispensed: '#0969da',
-  awaiting_stock: '#d97706',
-  awaiting_clarification: '#b42318',
-  dispensed: '#0f5c4d',
-  cancelled: '#6e7781',
-};
-
-// UI-12 & UI-13: Prescription Queue (Admin aggregate vs Pharmacist full detail)
+// UI-12 & UI-13: Prescription Queue and pharmacist workflow
 export function PrescriptionsPage() {
   const { user } = useAuth();
-  const [queue, setQueue] = useState<PrescriptionDetail[] | PrescriptionAggregateQueue | null>(null);
+  const canManagePrescriptions = user?.role === 'Pharmacist';
+  const [list, setList] = useState<PrescriptionDetail[]>([]);
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +44,7 @@ export function PrescriptionsPage() {
   const load = () => {
     setLoading(true);
     return pharmacyApi.getPrescriptionQueue()
-      .then((r) => setQueue(r.data))
+      .then((r) => setList(r.data))
       .catch((e) => setError(e instanceof Error ? e.message : 'Could not load prescription queue.'))
       .finally(() => setLoading(false));
   };
@@ -77,8 +67,6 @@ export function PrescriptionsPage() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create prescription.'); }
   }
 
-  const list = useMemo(() => (Array.isArray(queue) ? queue : []), [queue]);
-
   const filteredList = useMemo(() => {
     const q = search.trim().toLowerCase();
     return list.filter((rx) => {
@@ -91,60 +79,6 @@ export function PrescriptionsPage() {
       );
     });
   }, [list, search, statusFilter]);
-
-  if (user?.role === 'Admin' && queue && !Array.isArray(queue)) {
-    const entries = Object.entries(queue.countsByStatus ?? {}).sort((a, b) => b[1] - a[1]);
-    const segments = entries.map(([status, count]) => ({
-      key: status,
-      label: status.replaceAll('_', ' '),
-      value: count,
-      displayValue: `${count}`,
-      color: RX_COLORS[status] ?? '#0f5c4d',
-    }));
-
-    return (
-      <div className={pageStyles.page}>
-        <PageHeader
-          eyebrow="Privacy-Filtered Oversight"
-          title="Prescription Work Queue (Aggregate Only)"
-          subtitle="High-level prescription queue metrics without exposing patient-identifying details."
-        />
-
-        <div className="alert alert-info" style={{ marginBottom: 0 }}>
-          Privacy policy: Admin accounts view non-identifying aggregate counts only. No patient-specific prescription details are exposed.
-        </div>
-
-        <section className={pageStyles.kpiGrid}>
-          <StatCard label="Total Prescriptions" value={queue.totalCount} tone="primary" />
-          <StatCard label="Pending Review" value={queue.countsByStatus['pending_review'] ?? 0} tone={(queue.countsByStatus['pending_review'] ?? 0) > 0 ? 'warn' : 'success'} />
-          <StatCard label="Ready" value={queue.countsByStatus['ready'] ?? 0} tone="success" />
-          <StatCard label="Dispensed" value={queue.countsByStatus['dispensed'] ?? 0} tone="info" />
-        </section>
-
-        <SegmentedBar title="Status Distribution" segments={segments} emptyMessage="No prescriptions recorded." />
-
-        <SectionCard title="Counts by Status" count={entries.length}>
-          {entries.length === 0 ? (
-            <EmptyState symbol="◷" title="No prescriptions in queue" body="Aggregate counts will appear once prescriptions are recorded." />
-          ) : (
-            <div className="table-wrap">
-              <table>
-                <thead><tr><th>Status</th><th style={{ textAlign: 'right' }}>Count</th></tr></thead>
-                <tbody>
-                  {entries.map(([status, count]) => (
-                    <tr key={status}>
-                      <td><StatusBadge status={status} /></td>
-                      <td style={{ textAlign: 'right' }}><strong>{count}</strong></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </SectionCard>
-      </div>
-    );
-  }
 
   async function confirmReview(note: string) {
     if (!reviewModal) return;
@@ -231,9 +165,9 @@ export function PrescriptionsPage() {
   return (
     <div className={pageStyles.page}>
       <PageHeader
-        eyebrow="Clinical Workflow"
-        title="Prescription Queue & Dispensing"
-        subtitle="Record written prescriptions, verify clinical details, and dispense matched lines using automatic FEFO."
+        eyebrow={canManagePrescriptions ? 'Clinical Workflow' : 'Read-only'}
+        title={canManagePrescriptions ? 'Prescription Queue & Dispensing' : 'Prescription Queue'}
+        subtitle={canManagePrescriptions ? 'Record written prescriptions, verify clinical details, and dispense matched lines using automatic FEFO.' : undefined}
       />
 
       {error && <div className="alert alert-error" role="alert" style={{ marginBottom: 0 }}>{error}</div>}
@@ -246,7 +180,7 @@ export function PrescriptionsPage() {
         <StatCard label="Needs Attention" value={attentionCount} hint="Clarification or stock wait" tone={attentionCount > 0 ? 'danger' : 'neutral'} />
       </section>
 
-      {user?.role === 'Pharmacist' && (
+      {canManagePrescriptions && (
         <SectionCard title="Record Prescription">
           <form onSubmit={createPrescription}>
             <div className="inline-fields">
@@ -322,16 +256,21 @@ export function PrescriptionsPage() {
           }
         >
           {filteredList.length === 0 ? (
-            <EmptyState symbol="◷" title="No prescriptions match" body="Adjust your search filter or record a new prescription above." />
+            <EmptyState symbol="◷" title="No prescriptions match" body="Adjust your search or status filter." />
           ) : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Rx #</th><th>Patient (Fictional)</th><th>Status</th><th>Lines &amp; Directions</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Rx #</th><th>Patient</th><th>Prescription Details</th><th>Status</th><th>Lines &amp; Directions</th>{canManagePrescriptions && <th>Actions</th>}</tr></thead>
                 <tbody>
                   {filteredList.map((rx) => (
                     <tr key={rx.id}>
                       <td><strong>#{rx.id}</strong></td>
-                      <td><strong>{rx.patientName}</strong><br /><small>Source: {rx.source}</small></td>
+                      <td><strong>{rx.patientName}</strong></td>
+                      <td>
+                        <div>Issued: {rx.issueDate ?? 'Not recorded'}</div>
+                        <div>Prescriber: {rx.prescriberName ?? 'Not recorded'}</div>
+                        <div>Source: {rx.source.replaceAll('_', ' ')}</div>
+                      </td>
                       <td><StatusBadge status={rx.prescriptionStatus} /></td>
                       <td>
                         {rx.flags.map((flag) => <div className="alert alert-warning" key={flag}>{flag}</div>)}
@@ -342,7 +281,7 @@ export function PrescriptionsPage() {
                           </div>
                         ))}
                       </td>
-                      <td>
+                      {canManagePrescriptions && <td>
                         <div className="table-actions">
                           {rx.prescriptionStatus === 'pending_review' && (
                             <>
@@ -363,7 +302,7 @@ export function PrescriptionsPage() {
                             <button type="button" className="btn btn-danger" onClick={() => setCancellingRx(rx)}>Cancel</button>
                           )}
                         </div>
-                      </td>
+                      </td>}
                     </tr>
                   ))}
                 </tbody>
@@ -374,7 +313,7 @@ export function PrescriptionsPage() {
       )}
 
       <PromptDialog
-        open={Boolean(reviewModal)}
+        open={canManagePrescriptions && Boolean(reviewModal)}
         title={reviewModal ? `Review Prescription #${reviewModal.rx.id}` : 'Review Prescription'}
         subtitle={reviewModal ? `${reviewModal.rx.patientName} · Outcome: ${REVIEW_OUTCOME_LABEL[reviewModal.outcome] ?? reviewModal.outcome}` : undefined}
         label="Review note (optional)"
@@ -387,7 +326,7 @@ export function PrescriptionsPage() {
       />
 
       <PromptDialog
-        open={Boolean(dispenseModal)}
+        open={canManagePrescriptions && Boolean(dispenseModal)}
         title="Dispense Prescription Line (FEFO)"
         subtitle={dispenseModal ? `Rx #${dispenseModal.rx.id} · ${dispenseModal.line.prescribedItemText} (Remaining: ${dispenseModal.line.quantityRemaining})` : undefined}
         label="Quantity to dispense *"
@@ -402,7 +341,7 @@ export function PrescriptionsPage() {
       />
 
       <PromptDialog
-        open={Boolean(cancellingRx)}
+        open={canManagePrescriptions && Boolean(cancellingRx)}
         tone="danger"
         title={cancellingRx ? `Cancel Prescription #${cancellingRx.id}` : 'Cancel Prescription'}
         subtitle={cancellingRx?.patientName}
@@ -415,7 +354,7 @@ export function PrescriptionsPage() {
       />
 
       <Modal
-        open={Boolean(editingRx)}
+        open={canManagePrescriptions && Boolean(editingRx)}
         wide
         title={editingRx ? `Correct Prescription #${editingRx.id}` : 'Correct Prescription'}
         subtitle={editingRx?.patientName}

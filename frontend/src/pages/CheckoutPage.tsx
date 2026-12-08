@@ -28,7 +28,7 @@ export function CheckoutPage() {
     e.preventDefault();
     if (!searchQ.trim()) return;
     setError(null);
-    const res = await pharmacyApi.searchProducts(searchQ.trim(), 'partial', '', true);
+    const res = await pharmacyApi.searchProducts(searchQ.trim(), 'partial', '', true, 5);
     setResults(res.data.items);
     setSearched(true);
   }

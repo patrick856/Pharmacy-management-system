@@ -53,7 +53,7 @@ export function ProductSearchPage() {
       <PageHeader
         eyebrow="Catalogue & AVL Index"
         title="Product Search & Catalogue"
-        subtitle="Look up active medicines, supplies, and personal care items via AVL exact search, barcode, or partial SQL match."
+        subtitle="Find products by name, alias, barcode, or partial text."
         actions={
           <>
             <button type="button" className="btn" onClick={() => void runAvlDemo()}>
@@ -80,7 +80,7 @@ export function ProductSearchPage() {
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="search-mode">Search mode</label>
             <select id="search-mode" value={mode} onChange={(e) => setMode(e.target.value as 'exact' | 'barcode' | 'partial')}>
-              <option value="exact">Exact Name / Alias (AVL Tree O(log n))</option>
+              <option value="exact">Name or Alias (AVL Tree)</option>
               <option value="barcode">Barcode (SQL Unique Index)</option>
               <option value="partial">Partial Text (SQL Query)</option>
             </select>
@@ -117,12 +117,18 @@ export function ProductSearchPage() {
       {error && <div className="alert alert-error" role="alert" style={{ marginBottom: 0 }}>{error}</div>}
 
       {searchResult && searchResult.mode === 'exact' && (
-        <section className={pageStyles.kpiGrid} aria-label="AVL exact search metrics">
-          <StatCard label="Search Mode" value="AVL Exact" hint="O(log n) in-memory index" tone="info" />
+        <section className={pageStyles.kpiGrid} aria-label="AVL search metrics">
+          <StatCard label="Search Mode" value="AVL" hint="O(log n) in-memory index" tone="info" />
           <StatCard label="AVL Comparisons" value={searchResult.avlComparisons ?? 0} hint="Key comparisons made" tone="primary" />
           <StatCard label="Tree Height" value={searchResult.avlTreeHeight ?? 0} hint="Balanced AVL depth" tone="success" />
           <StatCard label="Indexed Keys" value={searchResult.avlIndexedKeys ?? 0} hint="Prices & stock live from SQL" tone="neutral" />
         </section>
+      )}
+
+      {searchResult?.items[0]?.searchMatchType === 'successor' && (
+        <div className="alert alert-warning" style={{ marginBottom: 0 }}>
+          Showing the next alphabetical match.
+        </div>
       )}
 
       {searchResult && searchResult.mode === 'partial' && (
