@@ -168,14 +168,14 @@ public sealed class ReportsController : ControllerBase
     }
 
     [HttpGet("purchasing")]
-    [Authorize(Policy = "AdminOrInventory")]
-    public async Task<ActionResult<ApiResponse<object>>> Purchasing([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct) =>
-        Ok(new ApiResponse<object>(await _reports.GetPurchasingReportAsync(from, to, ct)));
+    [Authorize(Policy = "AdminOrPharmacist")]
+    public async Task<ActionResult<ApiResponse<object>>> Purchasing([FromQuery] bool details, [FromQuery] long? supplierId, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct) =>
+        Ok(new ApiResponse<object>(await _reports.GetPurchasingReportAsync(from, to, ct, details, supplierId)));
 
     [HttpGet("sales")]
     [Authorize(Policy = "AdminOrPharmacist")]
-    public async Task<ActionResult<ApiResponse<object>>> Sales([FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct) =>
-        Ok(new ApiResponse<object>(await _reports.GetSalesReportAsync(from, to, ct)));
+    public async Task<ActionResult<ApiResponse<object>>> Sales([FromQuery] bool details, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct) =>
+        Ok(new ApiResponse<object>(await _reports.GetSalesReportAsync(from, to, ct, details)));
 
     [HttpGet("prescription-work-queue")]
     [Authorize(Policy = "AdminOrPharmacist")]

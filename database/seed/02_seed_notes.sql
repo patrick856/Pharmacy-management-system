@@ -6,4 +6,4 @@
 --   Admin:       demo.admin       / AdminDemo#2026
 --   Admin 2:     demo.admin2      / AdminDemo#2026
 --   Pharmacist:  demo.pharmacist  / PharmDemo#2026
---   Inventory:   demo.inventory   / InvDemo#2026
+--   Pharmacist:  demo.inventory   / InvDemo#2026

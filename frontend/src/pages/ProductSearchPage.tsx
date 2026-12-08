@@ -53,14 +53,14 @@ export function ProductSearchPage() {
           <button type="button" className="btn" onClick={() => void runAvlDemo()}>
             Run AVL O(log n) Benchmark
           </button>
-          {user?.role === 'Inventory' && (
+          {user?.role === 'Pharmacist' && (
             <Link to="/products/new" className="btn btn-primary">Add Product</Link>
           )}
         </div>
       </div>
 
       <form className="card" onSubmit={handleSearch} style={{ marginBottom: 20 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr auto', gap: 12, alignItems: 'end' }}>
+        <div className="search-filters">
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="search-q">Search query</label>
             <input
@@ -173,3 +173,4 @@ export function ProductSearchPage() {
     </div>
   );
 }
+

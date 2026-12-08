@@ -1,4 +1,4 @@
-export type UserRole = 'Admin' | 'Pharmacist' | 'Inventory';
+export type UserRole = 'Admin' | 'Pharmacist';
 
 export interface ApiResponse<T> {
   data: T;

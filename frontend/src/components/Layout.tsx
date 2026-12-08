@@ -10,16 +10,15 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Dashboard', roles: ['Admin', 'Pharmacist', 'Inventory'] },
-  { to: '/products/search', label: 'Product Search & Catalogue', roles: ['Admin', 'Pharmacist', 'Inventory'] },
+  { to: '/', label: 'Dashboard', roles: ['Admin', 'Pharmacist'] },
+  { to: '/products/search', label: 'Product Search & Catalogue', roles: ['Admin', 'Pharmacist'] },
   { to: '/checkout', label: 'Checkout (POS)', roles: ['Pharmacist'] },
   { to: '/sales', label: 'Sales & Returns', roles: ['Admin', 'Pharmacist'] },
   { to: '/prescriptions', label: 'Prescription Queue', roles: ['Admin', 'Pharmacist'] },
-  { to: '/batches', label: 'Batches & Movements', roles: ['Admin', 'Pharmacist', 'Inventory'] },
-  { to: '/stock-adjustments', label: 'Stock Count / Adjustment', roles: ['Inventory'] },
-  { to: '/suppliers', label: 'Suppliers', roles: ['Admin', 'Inventory'] },
-  { to: '/purchase-orders', label: 'Purchase Orders & Receiving', roles: ['Admin', 'Inventory'] },
-  { to: '/reports', label: 'Reports', roles: ['Admin', 'Pharmacist', 'Inventory'] },
+  { to: '/batches', label: 'Batches & Movements', roles: ['Admin', 'Pharmacist'] },
+  { to: '/suppliers', label: 'Suppliers', roles: ['Admin', 'Pharmacist'] },
+  { to: '/purchase-orders', label: 'Purchase Orders & Receiving', roles: ['Admin', 'Pharmacist'] },
+  { to: '/reports', label: 'Reports', roles: ['Admin', 'Pharmacist'] },
   { to: '/users', label: 'Users & Roles', roles: ['Admin'] },
   { to: '/audit-logs', label: 'Audit Log', roles: ['Admin'] },
 ];

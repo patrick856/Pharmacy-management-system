@@ -27,7 +27,7 @@ export function LoginPage() {
   }
 
   return (
-    <div style={{ maxWidth: 420, margin: '80px auto', padding: '0 16px' }}>
+    <div className="login-shell">
       <div className="card">
         <h1>Pharmacy Management System</h1>
         <p style={{ color: 'var(--color-text-muted)' }}>Sign in with your assigned staff account.</p>
@@ -61,3 +61,4 @@ export function LoginPage() {
     </div>
   );
 }
+

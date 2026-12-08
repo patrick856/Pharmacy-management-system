@@ -70,7 +70,7 @@ public sealed class ProductsController : ControllerBase
         Ok(new ApiResponse<ProductSummaryDto>(await _service.GetByIdAsync(productId, ct)));
 
     [HttpPost]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<ProductSummaryDto>>> Create([FromBody] CreateProductRequest req, CancellationToken ct)
     {
         var created = await _service.CreateAsync(req, User.GetUserId(), ct);
@@ -78,12 +78,12 @@ public sealed class ProductsController : ControllerBase
     }
 
     [HttpPatch("{productId:long}")]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<ProductSummaryDto>>> Update(long productId, [FromBody] UpdateProductRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<ProductSummaryDto>(await _service.UpdateAsync(productId, req, User.GetUserId(), ct)));
 
     [HttpPost("{productId:long}/deactivate")]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<ProductSummaryDto>>> Deactivate(long productId, CancellationToken ct) =>
         Ok(new ApiResponse<ProductSummaryDto>(await _service.DeactivateAsync(productId, User.GetUserId(), ct)));
 }

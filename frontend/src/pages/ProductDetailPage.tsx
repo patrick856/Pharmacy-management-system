@@ -12,7 +12,7 @@ export function ProductDetailPage() {
   const isNew = id === 'new';
   const navigate = useNavigate();
   const { user } = useAuth();
-  const canEdit = user?.role === 'Inventory';
+  const canEdit = user?.role === 'Pharmacist';
 
   const [product, setProduct] = useState<ProductSummary | null>(null);
   const [form, setForm] = useState({
@@ -104,7 +104,7 @@ export function ProductDetailPage() {
       )}
 
       <form className="card" onSubmit={handleSave}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 12 }}>
           <div className="field">
             <label htmlFor="productCode">Product Code *</label>
             <input id="productCode" value={form.productCode} disabled={!canEdit || !isNew} onChange={(e) => setForm({ ...form, productCode: e.target.value })} required />
@@ -176,3 +176,4 @@ export function ProductDetailPage() {
     </div>
   );
 }
+

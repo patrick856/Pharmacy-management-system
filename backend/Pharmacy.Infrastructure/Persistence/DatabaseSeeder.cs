@@ -7,7 +7,7 @@ using Pharmacy.Domain.Search;
 namespace Pharmacy.Infrastructure.Persistence;
 
 /// <summary>
-/// Seeds strictly fictional demonstration data for all three roles, products, aliases,
+/// Seeds strictly fictional demonstration data for both roles, products, aliases,
 /// batches (available, near-expiry, expired, quarantined, recalled), suppliers, POs, and prescriptions.
 /// </summary>
 public static class DatabaseSeeder
@@ -21,8 +21,7 @@ public static class DatabaseSeeder
 
         var adminRole = new Role { RoleName = RoleNames.Admin };
         var pharmRole = new Role { RoleName = RoleNames.Pharmacist };
-        var invRole = new Role { RoleName = RoleNames.Inventory };
-        db.Roles.AddRange(adminRole, pharmRole, invRole);
+        db.Roles.AddRange(adminRole, pharmRole);
         await db.SaveChangesAsync(ct);
 
         UserAccount MakeUser(string username, string fullName, Role role, string demoPwd)
@@ -45,7 +44,7 @@ public static class DatabaseSeeder
         var admin1 = MakeUser("demo.admin", "Nadia Mansour (Demo Admin)", adminRole, "AdminDemo#2026");
         var admin2 = MakeUser("demo.admin2", "Karim Hassan (Demo Admin 2)", adminRole, "AdminDemo#2026");
         var pharm = MakeUser("demo.pharmacist", "Salma El-Sayed (Demo Pharmacist)", pharmRole, "PharmDemo#2026");
-        var inv = MakeUser("demo.inventory", "Omar Farid (Demo Inventory)", invRole, "InvDemo#2026");
+        var inv = MakeUser("demo.inventory", "Omar Farid (Demo Pharmacist)", pharmRole, "InvDemo#2026");
         db.UserAccounts.AddRange(admin1, admin2, pharm, inv);
         await db.SaveChangesAsync(ct);
 

@@ -16,17 +16,17 @@ public sealed class SuppliersController : ControllerBase
     public SuppliersController(PurchasingService service) => _service = service;
 
     [HttpGet]
-    [Authorize(Policy = "AdminOrInventory")]
+    [Authorize(Policy = "AdminOrPharmacist")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<SupplierDto>>>> List([FromQuery] string? q, [FromQuery] bool? activeOnly, CancellationToken ct) =>
         Ok(new ApiResponse<IReadOnlyList<SupplierDto>>(await _service.ListSuppliersAsync(q, activeOnly, ct)));
 
     [HttpPost]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<SupplierDto>>> Create([FromBody] CreateSupplierRequest req, CancellationToken ct) =>
         StatusCode(201, new ApiResponse<SupplierDto>(await _service.CreateSupplierAsync(req, User.GetUserId(), ct)));
 
     [HttpPatch("{supplierId:long}")]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<SupplierDto>>> Update(long supplierId, [FromBody] UpdateSupplierRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<SupplierDto>(await _service.UpdateSupplierAsync(supplierId, req, User.GetUserId(), ct)));
 }
@@ -39,7 +39,7 @@ public sealed class PurchaseOrdersController : ControllerBase
     public PurchaseOrdersController(PurchasingService service) => _service = service;
 
     [HttpGet]
-    [Authorize(Policy = "AdminOrInventory")]
+    [Authorize(Policy = "AdminOrPharmacist")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<PurchaseOrderDto>>>> List(
         [FromQuery] string? status, [FromQuery] long? supplierId, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
@@ -48,32 +48,32 @@ public sealed class PurchaseOrdersController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<PurchaseOrderDto>>> Create([FromBody] CreatePurchaseOrderRequest req, CancellationToken ct) =>
         StatusCode(201, new ApiResponse<PurchaseOrderDto>(await _service.CreatePurchaseOrderAsync(req, User.GetUserId(), ct)));
 
     [HttpGet("{orderId:long}")]
-    [Authorize(Policy = "AdminOrInventory")]
+    [Authorize(Policy = "AdminOrPharmacist")]
     public async Task<ActionResult<ApiResponse<PurchaseOrderDto>>> Get(long orderId, CancellationToken ct) =>
         Ok(new ApiResponse<PurchaseOrderDto>(await _service.GetPurchaseOrderAsync(orderId, ct)));
 
     [HttpPatch("{orderId:long}")]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<PurchaseOrderDto>>> Update(long orderId, [FromBody] UpdatePurchaseOrderRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<PurchaseOrderDto>(await _service.UpdatePurchaseOrderAsync(orderId, req, User.GetUserId(), ct)));
 
     [HttpPost("{orderId:long}/submit")]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<PurchaseOrderDto>>> Submit(long orderId, CancellationToken ct) =>
         Ok(new ApiResponse<PurchaseOrderDto>(await _service.SubmitPurchaseOrderAsync(orderId, User.GetUserId(), ct)));
 
     [HttpPost("{orderId:long}/cancel")]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<PurchaseOrderDto>>> Cancel(long orderId, [FromBody] CancelWithReasonRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<PurchaseOrderDto>(await _service.CancelPurchaseOrderAsync(orderId, req.Reason, User.GetUserId(), ct)));
 
     [HttpPost("{orderId:long}/receipts")]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<GoodsReceiptDto>>> CreateReceipt(long orderId, [FromBody] CreateGoodsReceiptRequest req, CancellationToken ct) =>
         StatusCode(201, new ApiResponse<GoodsReceiptDto>(await _service.CreateDraftReceiptAsync(orderId, req, User.GetUserId(), ct)));
 }
@@ -92,7 +92,7 @@ public sealed class GoodsReceiptsController : ControllerBase
     }
 
     [HttpPost("{receiptId:long}/confirm")]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<IActionResult> Confirm(
         long receiptId,
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey,
@@ -139,12 +139,12 @@ public sealed class BatchesController : ControllerBase
         Ok(new ApiResponse<IReadOnlyList<StockMovementDto>>(await _service.GetMovementsAsync(batchId, ct)));
 
     [HttpPost("{batchId:long}/quarantine")]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<BatchDto>>> Quarantine(long batchId, [FromBody] BatchActionReasonRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<BatchDto>(await _service.QuarantineBatchAsync(batchId, req.Reason, User.GetUserId(), ct)));
 
     [HttpPost("{batchId:long}/release-request")]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<BatchDto>>> ReleaseRequest(long batchId, [FromBody] BatchActionReasonRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<BatchDto>(await _service.RequestReleaseAsync(batchId, req.Reason, User.GetUserId(), ct)));
 
@@ -167,7 +167,7 @@ public sealed class StockAdjustmentsController : ControllerBase
     public StockAdjustmentsController(InventoryService service) => _service = service;
 
     [HttpPost]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<StockMovementDto>>> Create([FromBody] CreateStockAdjustmentRequest req, CancellationToken ct) =>
         StatusCode(201, new ApiResponse<StockMovementDto>(await _service.RecordAdjustmentAsync(req, User.GetUserId(), ct)));
 }
@@ -180,7 +180,7 @@ public sealed class SupplierReturnsController : ControllerBase
     public SupplierReturnsController(InventoryService service) => _service = service;
 
     [HttpPost]
-    [Authorize(Policy = "InventoryOnly")]
+    [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<SupplierReturnDto>>> Create([FromBody] CreateSupplierReturnRequest req, CancellationToken ct) =>
         StatusCode(201, new ApiResponse<SupplierReturnDto>(await _service.CreateSupplierReturnAsync(req, User.GetUserId(), ct)));
 }

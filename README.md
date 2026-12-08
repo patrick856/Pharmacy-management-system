@@ -7,7 +7,7 @@ College database-course community pharmacy management system implementing the co
 - **Frontend:** React 19.3, TypeScript, Vite, CSS Modules & shared CSS variables (`frontend/`)
 - **Backend:** C# 14, ASP.NET Core Web API on .NET 10 LTS, EF Core 10 (`backend/`)
 - **Database:** Microsoft SQL Server 2025 (`database/seed/01_schema_sqlserver2025.sql` + EF Core DbContext)
-- **Authentication & Security:** Secure cookie sessions (`HttpOnly`, `SameSite=Lax`, `Secure` outside local HTTP), anti-forgery tokens (`X-CSRF-TOKEN`), and server-side role authorization for `Admin`, `Pharmacist`, and `Inventory`
+- **Authentication & Security:** Secure cookie sessions (`HttpOnly`, `SameSite=Lax`, `Secure` outside local HTTP), anti-forgery tokens (`X-CSRF-TOKEN`), and server-side role authorization for `Admin` and `Pharmacist`
 - **Data Structures Focus:** Self-balancing C# **AVL Tree** (`Pharmacy.Domain/Search/AvlTree.cs`) for exact normalized product-name and alias lookup in **O(log n)**, rebuilt from committed SQL Server records at startup and synced after catalogue mutations. Barcode search uses SQL Server's unique filtered index; partial-text and category searches use SQL Server queries.
 
 ## Prerequisites
@@ -69,7 +69,7 @@ When `Pharmacy:SeedDemoData=true`, `DatabaseSeeder` creates strictly fictional s
 | Admin | `demo.admin` | `AdminDemo#2026` |
 | Admin (2nd account for dual-control quarantine release) | `demo.admin2` | `AdminDemo#2026` |
 | Pharmacist (includes cashier duties) | `demo.pharmacist` | `PharmDemo#2026` |
-| Inventory | `demo.inventory` | `InvDemo#2026` |
+| Pharmacist | `demo.inventory` | `InvDemo#2026` |
 
 ## Running Tests
 

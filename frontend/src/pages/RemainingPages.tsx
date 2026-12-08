@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import React, { useEffect, useState } from 'react';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
@@ -69,10 +70,10 @@ export function BatchesPage() {
                   </td>
                   <td className="row-actions">
                     <button type="button" className="btn" onClick={() => void viewMovements(b.id)}>Movements</button>
-                    {user?.role === 'Inventory' && b.status === 'available' && (
+                    {user?.role === 'Pharmacist' && b.status === 'available' && (
                       <button type="button" className="btn btn-danger" onClick={() => void handleAction(b.id, 'quarantine')}>Quarantine</button>
                     )}
-                    {user?.role === 'Inventory' && b.status === 'quarantined' && !b.releaseRequested && (
+                    {user?.role === 'Pharmacist' && b.status === 'quarantined' && !b.releaseRequested && (
                       <button type="button" className="btn" onClick={() => void handleAction(b.id, 'request')}>Request Release</button>
                     )}
                     {user?.role === 'Admin' && b.status === 'quarantined' && b.releaseRequested && (
@@ -114,64 +115,6 @@ export function BatchesPage() {
   );
 }
 
-// UI-09: Stock Count / Adjustment
-export function StockAdjustmentPage() {
-  const [batches, setBatches] = useState<Batch[]>([]);
-  const [batchId, setBatchId] = useState('');
-  const [countedQuantity, setCountedQuantity] = useState('');
-  const [reason, setReason] = useState('');
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => { pharmacyApi.listBatches().then((r) => setBatches(r.data)); }, []);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setStatusMsg(null);
-    try {
-      const res = await pharmacyApi.recordAdjustment({ batchId, countedQuantity, reason });
-      setStatusMsg(`Adjustment recorded (Movement #${res.data.id}, delta: ${res.data.quantityDelta}).`);
-      setCountedQuantity('');
-      setReason('');
-      const refreshed = await pharmacyApi.listBatches();
-      setBatches(refreshed.data);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Adjustment failed.');
-    }
-  }
-
-  return (
-    <div>
-      <h1>Stock Count & Adjustment</h1>
-      {error && <div className="alert alert-error">{error}</div>}
-      {statusMsg && <div className="alert alert-success">{statusMsg}</div>}
-      <form className="card" onSubmit={handleSubmit} style={{ maxWidth: 540 }}>
-        <div className="field">
-          <label htmlFor="adj-batch">Batch</label>
-          <select id="adj-batch" value={batchId} onChange={(e) => setBatchId(e.target.value)} required>
-            <option value="">Select batch...</option>
-            {batches.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.productName} — Lot {b.lotNumber} (Current: {b.quantityAvailable} {b.unitOfMeasure}, {b.status})
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="adj-counted">Physically Counted Quantity</label>
-          <input id="adj-counted" type="number" step="0.001" min="0" value={countedQuantity} onChange={(e) => setCountedQuantity(e.target.value)} required />
-        </div>
-        <div className="field">
-          <label htmlFor="adj-reason">Reason *</label>
-          <textarea id="adj-reason" value={reason} onChange={(e) => setReason(e.target.value)} required />
-        </div>
-        <button type="submit" className="btn btn-primary">Confirm Stock Adjustment</button>
-      </form>
-    </div>
-  );
-}
-
 // UI-06: Suppliers
 export function SuppliersPage() {
   const { user } = useAuth();
@@ -179,15 +122,8 @@ export function SuppliersPage() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [batches, setBatches] = useState<Batch[]>([]);
-  const [returnSupplierId, setReturnSupplierId] = useState('');
-  const [returnBatchId, setReturnBatchId] = useState('');
-  const [returnQuantity, setReturnQuantity] = useState('1');
-  const [returnReason, setReturnReason] = useState('');
-
   const load = () => pharmacyApi.listSuppliers().then((r) => setSuppliers(r.data));
   useEffect(() => { void load(); }, []);
-  useEffect(() => { if (user?.role === 'Inventory') pharmacyApi.listBatches().then((r) => setBatches(r.data)).catch((e) => setError(e.message)); }, [user]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -197,19 +133,12 @@ export function SuppliersPage() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create supplier.'); }
   }
 
-  async function handleSupplierReturn(e: React.FormEvent) {
-    e.preventDefault(); setError(null);
-    try {
-      await pharmacyApi.createSupplierReturn({ supplierId: returnSupplierId, reason: returnReason, lines: [{ batchId: returnBatchId, quantityReturned: returnQuantity }] });
-      setReturnReason(''); setReturnQuantity('1'); setError(null); await load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Supplier return failed.'); }
-  }
 
   return (
     <div>
       <h1>Suppliers</h1>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
-      {user?.role === 'Inventory' && (
+      {user?.role === 'Pharmacist' && (
         <form className="card" onSubmit={handleCreate} style={{ marginBottom: 16 }}>
           <div className="row-actions">
             <input placeholder="Supplier name" value={name} onChange={(e) => setName(e.target.value)} required />
@@ -218,27 +147,18 @@ export function SuppliersPage() {
           </div>
         </form>
       )}
-      {user?.role === 'Inventory' && <form className="card" onSubmit={handleSupplierReturn} style={{ marginBottom: 16 }}>
-        <h2>Record Supplier Return</h2>
-        <div className="row-actions">
-          <label>Supplier <select value={returnSupplierId} onChange={(e) => setReturnSupplierId(e.target.value)} required><option value="">Select supplier</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplierName}</option>)}</select></label>
-          <label>Batch <select value={returnBatchId} onChange={(e) => setReturnBatchId(e.target.value)} required><option value="">Select batch</option>{batches.filter((b) => !returnSupplierId || b.supplierId === returnSupplierId).map((b) => <option key={b.id} value={b.id}>{b.productName}, lot {b.lotNumber}, available {b.quantityAvailable}</option>)}</select></label>
-          <label>Quantity <input type="number" min="0.001" step="0.001" value={returnQuantity} onChange={(e) => setReturnQuantity(e.target.value)} required /></label>
-          <label>Reason <input value={returnReason} onChange={(e) => setReturnReason(e.target.value)} required /></label>
-          <button type="submit" className="btn btn-primary">Record Return</button>
-        </div>
-      </form>}
+
       <div className="card">
         <table>
           <thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody>
             {suppliers.map((s) => (
               <tr key={s.id}>
-                <td><strong>{s.supplierName}</strong></td>
+                <td><strong>{s.supplierName}</strong> <Link to={'/reports/purchasing?supplierId=' + s.id}>Purchase log</Link></td>
                 <td>{s.contactName || '—'}</td>
                 <td>{s.phone || '—'}</td>
                 <td><StatusBadge status={s.isActive ? 'available' : 'inactive'} /></td>
-                <td>{user?.role === 'Inventory' && <div className="row-actions">
+                <td>{user?.role === 'Pharmacist' && <div className="row-actions">
                   <button type="button" className="btn" onClick={async () => {
                     const supplierName = window.prompt('Supplier name:', s.supplierName); if (supplierName === null) return;
                     const contactName = window.prompt('Contact name:', s.contactName ?? ''); if (contactName === null) return;
@@ -342,7 +262,7 @@ export function PurchaseOrdersPage() {
       <h1>Purchase Orders & Goods Receiving</h1>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {msg && <div className="alert alert-success">{msg}</div>}
-      {user?.role === 'Inventory' && (
+      {user?.role === 'Pharmacist' && (
         <form className="card" onSubmit={createOrder} style={{ marginBottom: 16 }}>
           <h2>Create Draft Purchase Order</h2>
           <div className="row-actions">
@@ -385,7 +305,7 @@ export function PurchaseOrdersPage() {
                   ))}
                 </td>
                 <td className="row-actions">
-                  {user?.role === 'Inventory' && po.orderStatus === 'draft' && (
+                  {user?.role === 'Pharmacist' && po.orderStatus === 'draft' && (
                     <>
                       <button type="button" className="btn" onClick={() => {
                         setEditingOrderId(po.id); setSupplierId(po.supplierId); setExpectedDeliveryDate(po.expectedDeliveryDate ?? '');
@@ -402,7 +322,7 @@ export function PurchaseOrdersPage() {
                       </button>
                     </>
                   )}
-                  {user?.role === 'Inventory' && (po.orderStatus === 'submitted' || po.orderStatus === 'partially_received') && (
+                  {user?.role === 'Pharmacist' && (po.orderStatus === 'submitted' || po.orderStatus === 'partially_received') && (
                     <button type="button" className="btn btn-primary" onClick={() => {
                       setReceivingOrder(po);
                       setReceiveFields(Object.fromEntries(po.lines.map((l) => [l.id, { quantity: '', lotNumber: '', expiryDate: '', unitCost: l.expectedUnitCost, discrepancyReason: '' }])));
@@ -721,13 +641,15 @@ export function ReportsPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const [range, setRange] = useState('');
   async function loadReports() {
     setError(null); setLoading(true);
     const results = await Promise.allSettled([
       pharmacyApi.getInventoryReport(),
       user?.role === 'Admin' || user?.role === 'Pharmacist' ? pharmacyApi.getSalesReport(from, to) : Promise.resolve(null),
-      user?.role === 'Admin' || user?.role === 'Inventory' ? pharmacyApi.getPurchasingReport(from, to) : Promise.resolve(null),
+      user?.role === 'Admin' || user?.role === 'Pharmacist' ? pharmacyApi.getPurchasingReport(from, to) : Promise.resolve(null),
     ]);
+    setRange(new URLSearchParams({from, to}).toString());
     if (results[0].status === 'fulfilled') setInv(results[0].value.data);
     if (results[1].status === 'fulfilled' && results[1].value) setSales(results[1].value.data);
     if (results[2].status === 'fulfilled' && results[2].value) setPurchasing(results[2].value.data);
@@ -749,16 +671,17 @@ export function ReportsPage() {
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {!loading && !error && !inv && !sales && !purchasing && <div className="card">No report data is available.</div>}
       <div className="grid-cards">
+        {(user?.role === 'Admin' || user?.role === 'Pharmacist') && <div className="card"><h3>Prescription Work Queue</h3><Link to="/reports/prescription-work-queue">View full report</Link></div>}
         {inv && (
           <div className="card">
-            <h3>Inventory Report</h3>
+            <h3>Inventory Report</h3><Link to={'/reports/inventory?' + range}>View full report</Link>
             <p>Saleable Valuation: <strong>{formatEgp(String(inv.saleableValuation ?? '0.00'))}</strong></p>
             <p>Low Stock: {String(inv.lowStockCount)} | Near Expiry: {String(inv.nearExpiryCount)} | Blocked: {String(inv.blockedCount)}</p>
           </div>
         )}
         {sales && (
           <div className="card">
-            <h3>Sales Summary</h3>
+            <h3>Sales Summary</h3><Link to={'/reports/sales?' + range}>View full report</Link>
             <p>Gross: {formatEgp(String(sales.grossSales ?? '0.00'))}</p>
             <p>Refunds: {formatEgp(String(sales.totalRefunds ?? '0.00'))}</p>
             <p>Net: <strong>{formatEgp(String(sales.netSales ?? '0.00'))}</strong></p>
@@ -766,7 +689,7 @@ export function ReportsPage() {
         )}
         {purchasing && (
           <div className="card">
-            <h3>Purchasing Summary</h3>
+            <h3>Purchasing Summary</h3><Link to={'/reports/purchasing?' + range}>View full report</Link>
             <p>Total Orders: <strong>{String(purchasing.totalOrders ?? 0)}</strong></p>
             <p>Estimated Value: {formatEgp(String(purchasing.estimatedOrderValue ?? '0.00'))}</p>
           </div>
@@ -807,7 +730,7 @@ export function UsersPage() {
           <input placeholder="Full Name" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
           <input type="email" placeholder="Email (optional)" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-            <option value="Admin">Admin</option><option value="Pharmacist">Pharmacist</option><option value="Inventory">Inventory</option>
+            <option value="Admin">Admin</option><option value="Pharmacist">Pharmacist</option>
           </select>
           <input type="password" placeholder="Initial password (min 8)" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
           <button type="submit" className="btn btn-primary">Create User</button>
@@ -825,7 +748,7 @@ export function UsersPage() {
                 <td><select aria-label={`Role for ${u.username}`} value={u.role} onChange={async (e) => {
                   try { await pharmacyApi.updateUser(u.id, { role: e.target.value }); await load(); }
                   catch (err) { setError(err instanceof Error ? err.message : 'Could not update role.'); }
-                }}><option value="Admin">Admin</option><option value="Pharmacist">Pharmacist</option><option value="Inventory">Inventory</option></select></td>
+                }}><option value="Admin">Admin</option><option value="Pharmacist">Pharmacist</option></select></td>
                 <td><StatusBadge status={u.isActive ? 'available' : 'inactive'} /></td>
                 <td>
                   <button type="button" className="btn" onClick={async () => {

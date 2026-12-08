@@ -37,17 +37,17 @@ export function DashboardPage() {
             <div className="card">
               <h3>Low Stock Items</h3>
               <p style={{ fontSize: '1.8rem', fontWeight: 800, margin: '4px 0' }}>{String(invReport.lowStockCount ?? 0)}</p>
-              <Link to="/reports">View inventory report</Link>
+              <Link to="/reports/inventory">View inventory report</Link>
             </div>
             <div className="card">
               <h3>Near-Expiry Batches</h3>
               <p style={{ fontSize: '1.8rem', fontWeight: 800, margin: '4px 0' }}>{String(invReport.nearExpiryCount ?? 0)}</p>
-              <Link to="/batches">Inspect batches</Link>
+              <Link to="/reports/inventory">Inspect batches</Link>
             </div>
             <div className="card">
               <h3>Blocked / Quarantined</h3>
               <p style={{ fontSize: '1.8rem', fontWeight: 800, margin: '4px 0' }}>{String(invReport.blockedCount ?? 0)}</p>
-              <Link to="/batches">Review blocked lots</Link>
+              <Link to="/reports/inventory">Review blocked lots</Link>
             </div>
           </>
         )}
@@ -56,7 +56,7 @@ export function DashboardPage() {
           <div className="card">
             <h3>Net Sales</h3>
             <p style={{ fontSize: '1.6rem', fontWeight: 800, margin: '4px 0' }}>{formatEgp(String(salesReport.netSales ?? '0.00'))}</p>
-            <Link to={user.role === 'Pharmacist' ? '/checkout' : '/sales'}>
+            <Link to="/reports/sales">View sales report</Link> <Link to={user.role === 'Pharmacist' ? '/checkout' : '/sales'}>
               {user.role === 'Pharmacist' ? 'Open Checkout' : 'View Sales Summary'}
             </Link>
           </div>
@@ -69,7 +69,7 @@ export function DashboardPage() {
             <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
               Pending review: {rxAgg.countsByStatus['pending_review'] ?? 0}
             </p>
-            <Link to="/prescriptions">
+            <Link to="/reports/prescription-work-queue">View queue report</Link> <Link to="/prescriptions">
               {user.role === 'Admin' ? 'View aggregate counts' : 'Open prescription queue'}
             </Link>
           </div>

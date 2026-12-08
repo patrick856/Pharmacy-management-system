@@ -479,7 +479,7 @@ public sealed class InventoryService
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
 
         var today = CairoClock.TodayInCairo();
-        return (items.Select(b => MapBatch(b, today, callerRole)).ToList(), new PagedMeta(page, pageSize, total));
+        return (items.Select(b => MapBatch(b, today)).ToList(), new PagedMeta(page, pageSize, total));
     }
 
     public async Task<BatchDto> GetBatchAsync(long batchId, string callerRole, CancellationToken ct)
@@ -487,7 +487,7 @@ public sealed class InventoryService
         var b = await _db.Batches.AsNoTracking().Include(x => x.Product).Include(x => x.Supplier)
             .FirstOrDefaultAsync(x => x.BatchId == batchId, ct)
             ?? throw AppException.NotFound("Batch not found.");
-        return MapBatch(b, CairoClock.TodayInCairo(), callerRole);
+        return MapBatch(b, CairoClock.TodayInCairo());
     }
 
     public async Task<IReadOnlyList<StockMovementDto>> GetMovementsAsync(long batchId, CancellationToken ct)
@@ -603,7 +603,7 @@ public sealed class InventoryService
         await _db.SaveChangesAsync(ct);
 
         await _audit.RecordAsync(actorUserId, "batch.quarantined", "batch", batch.BatchId.ToString(), reason.Trim(), ct: ct);
-        return MapBatch(batch, CairoClock.TodayInCairo(), RoleNames.Inventory);
+        return MapBatch(batch, CairoClock.TodayInCairo());
     }
 
     public async Task<BatchDto> RequestReleaseAsync(long batchId, string reason, long actorUserId, CancellationToken ct)
@@ -623,7 +623,7 @@ public sealed class InventoryService
         await _db.SaveChangesAsync(ct);
 
         await _audit.RecordAsync(actorUserId, "batch.release_requested", "batch", batch.BatchId.ToString(), reason.Trim(), ct: ct);
-        return MapBatch(batch, CairoClock.TodayInCairo(), RoleNames.Inventory);
+        return MapBatch(batch, CairoClock.TodayInCairo());
     }
 
     public async Task<BatchDto> ApproveReleaseAsync(long batchId, string reason, long adminUserId, CancellationToken ct)
@@ -649,7 +649,7 @@ public sealed class InventoryService
         await _db.SaveChangesAsync(ct);
 
         await _audit.RecordAsync(adminUserId, "batch.release_approved", "batch", batch.BatchId.ToString(), reason.Trim(), ct: ct);
-        return MapBatch(batch, today, RoleNames.Admin);
+        return MapBatch(batch, today);
     }
 
     public async Task<BatchDto> RejectReleaseAsync(long batchId, string reason, long adminUserId, CancellationToken ct)
@@ -667,7 +667,7 @@ public sealed class InventoryService
         await _db.SaveChangesAsync(ct);
 
         await _audit.RecordAsync(adminUserId, "batch.release_rejected", "batch", batch.BatchId.ToString(), reason.Trim(), ct: ct);
-        return MapBatch(batch, CairoClock.TodayInCairo(), RoleNames.Admin);
+        return MapBatch(batch, CairoClock.TodayInCairo());
     }
 
     public async Task<SupplierReturnDto> CreateSupplierReturnAsync(CreateSupplierReturnRequest req, long actorUserId, CancellationToken ct)
@@ -751,7 +751,7 @@ public sealed class InventoryService
         }
     }
 
-    private static BatchDto MapBatch(Batch b, DateOnly today, string role) => new(
+    private static BatchDto MapBatch(Batch b, DateOnly today) => new(
         b.BatchId.ToString(),
         b.ProductId.ToString(),
         b.Product.BrandName,
@@ -763,7 +763,7 @@ public sealed class InventoryService
         b.ExpiryDate.HasValue ? Formatting.Date(b.ExpiryDate.Value) : null,
         Formatting.Quantity(b.QuantityReceived),
         Formatting.Quantity(b.QuantityAvailable),
-        role == RoleNames.Pharmacist ? null : Formatting.Money(b.UnitCost),
+        Formatting.Money(b.UnitCost),
         b.Status,
         b.IsEligibleForSale(today),
         b.ReleaseRequested,

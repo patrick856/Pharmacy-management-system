@@ -90,10 +90,8 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("AdminOnly", p => p.RequireRole(RoleNames.Admin))
     .AddPolicy("PharmacistOnly", p => p.RequireRole(RoleNames.Pharmacist))
-    .AddPolicy("InventoryOnly", p => p.RequireRole(RoleNames.Inventory))
-    .AddPolicy("AdminOrInventory", p => p.RequireRole(RoleNames.Admin, RoleNames.Inventory))
     .AddPolicy("AdminOrPharmacist", p => p.RequireRole(RoleNames.Admin, RoleNames.Pharmacist))
-    .AddPolicy("AnyRole", p => p.RequireRole(RoleNames.Admin, RoleNames.Pharmacist, RoleNames.Inventory));
+    .AddPolicy("AnyRole", p => p.RequireRole(RoleNames.Admin, RoleNames.Pharmacist));
 
 builder.Services.AddAntiforgery(options =>
 {

@@ -4,7 +4,7 @@
 CREATE TABLE dbo.[role] (
     role_id BIGINT IDENTITY(1,1) PRIMARY KEY,
     role_name NVARCHAR(30) NOT NULL UNIQUE,
-    CONSTRAINT CK_role_name CHECK (role_name IN ('Admin', 'Pharmacist', 'Inventory'))
+    CONSTRAINT CK_role_name CHECK (role_name IN ('Admin', 'Pharmacist'))
 );
 
 CREATE TABLE dbo.user_account (

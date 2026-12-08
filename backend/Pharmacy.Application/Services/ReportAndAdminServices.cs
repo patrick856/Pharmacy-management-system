@@ -62,32 +62,45 @@ public sealed class ReportService
         };
     }
 
-    public async Task<object> GetPurchasingReportAsync(DateOnly? from, DateOnly? to, CancellationToken ct)
+    public async Task<object> GetPurchasingReportAsync(DateOnly? from, DateOnly? to, CancellationToken ct, bool details = false, long? supplierId = null)
     {
         ValidateRange(from, to);
         var q = _db.PurchaseOrders.AsNoTracking().Include(po => po.Supplier).Include(po => po.Lines).AsQueryable();
         if (from.HasValue) q = q.Where(po => po.OrderedAt >= from.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
         if (to.HasValue) q = q.Where(po => po.OrderedAt <= to.Value.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc));
 
-        var orders = await q.ToListAsync(ct);
+        if (supplierId.HasValue) q = q.Where(o => o.SupplierId == supplierId.Value);
+        if (details) q = q.Include(o => o.CreatedByUser).Include(o => o.Lines).ThenInclude(l => l.Product)
+            .Include(o => o.GoodsReceipts).ThenInclude(r => r.ReceivedByUser)
+            .Include(o => o.GoodsReceipts).ThenInclude(r => r.Lines).ThenInclude(l => l.Batch).ThenInclude(b => b.Product);
+        var orders = await q.OrderByDescending(o => o.OrderedAt).ThenByDescending(o => o.PurchaseOrderId).ToListAsync(ct);
         return new
         {
             generatedAt = Formatting.Timestamp(DateTime.UtcNow),
             currencyCode = CurrencyCodes.Egp,
+            orders = details ? orders.Select(o => new {
+                o.PurchaseOrderId, o.Supplier.SupplierName, o.OrderStatus, orderedAt = Formatting.Timestamp(o.OrderedAt), orderedBy = o.CreatedByUser.FullName,
+                o.ExpectedDeliveryDate, o.Reference, o.Notes,
+                lines = o.Lines.Select(l => new { l.Product.BrandName, l.QuantityOrdered, l.ExpectedUnitCost, l.LineStatus }),
+                receipts = o.GoodsReceipts.Select(r => new { r.GoodsReceiptId, receivedAt = Formatting.Timestamp(r.ReceivedAt), receivedBy = r.ReceivedByUser.FullName,
+                    r.SupplierDocumentReference, r.Status, lines = r.Lines.Select(l => new {
+                        l.Batch.Product.BrandName, l.Batch.LotNumber, l.Batch.ExpiryDate, l.Batch.UnitCost, l.QuantityReceived, l.DiscrepancyReason }) })
+            }) : null,
             totalOrders = orders.Count,
             countsByStatus = orders.GroupBy(o => o.OrderStatus).ToDictionary(g => g.Key, g => g.Count()),
             estimatedOrderValue = Formatting.Money(orders.SelectMany(o => o.Lines).Sum(l => l.QuantityOrdered * l.ExpectedUnitCost))
         };
     }
 
-    public async Task<object> GetSalesReportAsync(DateOnly? from, DateOnly? to, CancellationToken ct)
+    public async Task<object> GetSalesReportAsync(DateOnly? from, DateOnly? to, CancellationToken ct, bool details = false)
     {
         ValidateRange(from, to);
         var q = _db.Sales.AsNoTracking().Include(s => s.Payment).Include(s => s.CustomerReturns).ThenInclude(r => r.Lines).AsQueryable();
         if (from.HasValue) q = q.Where(s => s.CreatedAt >= from.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
         if (to.HasValue) q = q.Where(s => s.CreatedAt <= to.Value.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc));
 
-        var sales = await q.ToListAsync(ct);
+        if (details) q = q.Include(s => s.Lines).Include(s => s.ProcessedByUser);
+        var sales = await q.OrderByDescending(s => s.CreatedAt).ToListAsync(ct);
         var grossSales = sales.Where(s => s.SaleStatus != SaleStatuses.Voided).Sum(s => s.GrandTotal);
         var totalRefunds = sales.SelectMany(s => s.CustomerReturns).SelectMany(r => r.Lines).Sum(l => l.RefundAmount);
         var byPayment = sales
@@ -99,6 +112,12 @@ public sealed class ReportService
         {
             generatedAt = Formatting.Timestamp(DateTime.UtcNow),
             currencyCode = CurrencyCodes.Egp,
+            sales = details ? sales.Select(s => new { s.SaleId, createdAt = Formatting.Timestamp(s.CreatedAt), s.SaleStatus, processedBy = s.ProcessedByUser.FullName,
+                s.Payment.PaymentMethod, s.Payment.PaymentStatus, s.Subtotal, s.GrandTotal,
+                lines = s.Lines.Select(l => new { l.SaleLineId, product = l.DescriptionSnapshot, l.Quantity, unitPrice = l.UnitPriceSnapshot, l.LineTotal }),
+                returns = s.CustomerReturns.Select(r => new { r.CustomerReturnId, processedAt = Formatting.Timestamp(r.ProcessedAt), r.Reason, r.ReturnStatus,
+                    lines = r.Lines.Select(l => new { l.SaleLineId, l.QuantityReturned, l.RefundAmount, l.StockDisposition }) })
+            }) : null,
             saleCount = sales.Count,
             grossSales = Formatting.Money(grossSales),
             totalRefunds = Formatting.Money(totalRefunds),
@@ -139,7 +158,7 @@ public sealed class UserManagementService
         if (string.IsNullOrWhiteSpace(req.Username)) errors["username"] = "Username is required.";
         if (string.IsNullOrWhiteSpace(req.FullName)) errors["fullName"] = "Full name is required.";
         if (string.IsNullOrWhiteSpace(req.Password) || req.Password.Length < 8) errors["password"] = "Password must be at least 8 characters.";
-        if (!RoleNames.All.Contains(req.Role)) errors["role"] = "Role must be Admin, Pharmacist, or Inventory.";
+        if (!RoleNames.All.Contains(req.Role)) errors["role"] = "Role must be Admin or Pharmacist.";
         if (errors.Count > 0) throw AppException.Validation("Check the highlighted fields.", errors);
 
         var normUser = req.Username.Trim().ToLowerInvariant();

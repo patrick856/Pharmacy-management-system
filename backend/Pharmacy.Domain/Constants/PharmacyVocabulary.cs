@@ -8,11 +8,10 @@ public static class RoleNames
 {
     public const string Admin = "Admin";
     public const string Pharmacist = "Pharmacist";
-    public const string Inventory = "Inventory";
 
     public static readonly HashSet<string> All = new(StringComparer.Ordinal)
     {
-        Admin, Pharmacist, Inventory
+        Admin, Pharmacist
     };
 }
 

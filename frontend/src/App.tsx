@@ -1,3 +1,4 @@
+import { ReportDetailPage } from './pages/ReportDetailPage';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -13,7 +14,6 @@ import {
   PurchaseOrdersPage,
   ReportsPage,
   SalesPage,
-  StockAdjustmentPage,
   SuppliersPage,
   UsersPage,
 } from './pages/RemainingPages';
@@ -39,7 +39,7 @@ export function App() {
             <Route path="/sales" element={<SalesPage />} />
             <Route path="/prescriptions" element={<PrescriptionsPage />} />
             <Route path="/batches" element={<BatchesPage />} />
-            <Route path="/stock-adjustments" element={<StockAdjustmentPage />} />
+            <Route path="/reports/:kind" element={<ReportDetailPage />} />
             <Route path="/suppliers" element={<SuppliersPage />} />
             <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
             <Route path="/reports" element={<ReportsPage />} />
