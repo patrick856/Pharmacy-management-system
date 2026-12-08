@@ -138,7 +138,7 @@ public sealed class PurchasingService
                 throw AppException.Validation("lines", "Invalid product ID.");
             if (!Formatting.TryParseDecimal(line.QuantityOrdered, out var qty) || qty <= 0m)
                 throw AppException.Validation("lines", "Quantity ordered must be positive.");
-            if (!Formatting.TryParseDecimal(line.ExpectedUnitCost, out var cost) || cost < 0m)
+            if (!Formatting.TryParseDecimal(line.ExpectedUnitCost ?? "0", out var cost) || cost < 0m)
                 throw AppException.Validation("lines", "Expected unit cost must be non-negative.");
 
             var product = await _db.Products.FirstOrDefaultAsync(p => p.ProductId == productId && p.IsActive, ct)
@@ -199,7 +199,7 @@ public sealed class PurchasingService
                 if (!Formatting.TryParseLong(input.ProductId, out var productId)) throw AppException.Validation("lines", "Invalid product ID.");
                 if (!Formatting.TryParseDecimal(input.QuantityOrdered, out var quantity) || quantity <= 0m)
                     throw AppException.Validation("lines", "Quantity ordered must be positive.");
-                if (!Formatting.TryParseDecimal(input.ExpectedUnitCost, out var cost) || cost < 0m)
+                if (!Formatting.TryParseDecimal(input.ExpectedUnitCost ?? "0", out var cost) || cost < 0m)
                     throw AppException.Validation("lines", "Expected unit cost must be non-negative.");
                 var product = await _db.Products.FirstOrDefaultAsync(p => p.ProductId == productId && p.IsActive, ct)
                     ?? throw AppException.Validation("lines", $"Active product {productId} not found.");
@@ -276,8 +276,9 @@ public sealed class PurchasingService
 
             var po = receipt.PurchaseOrder;
             var now = DateTime.UtcNow;
-            foreach (var input in req.Lines)
+            for (var lineIndex = 0; lineIndex < req.Lines.Count; lineIndex++)
             {
+                var input = req.Lines[lineIndex];
                 if (!Formatting.TryParseLong(input.PurchaseOrderLineId, out var poLineId))
                     throw AppException.Validation("lines", "Invalid purchaseOrderLineId.");
                 if (!Formatting.TryParseLong(input.ProductId, out var productId))
@@ -286,8 +287,6 @@ public sealed class PurchasingService
                     throw AppException.Validation("quantityReceived", "Quantity received must be positive.");
                 if (!Formatting.TryParseDecimal(input.UnitCost, out var unitCost) || unitCost < 0m)
                     throw AppException.Validation("unitCost", "Unit cost must be non-negative.");
-                if (string.IsNullOrWhiteSpace(input.LotNumber))
-                    throw AppException.Validation("lotNumber", "Lot number is required.");
                 if (!DateOnly.TryParse(input.ReceivedDate, out var receivedDate))
                     throw AppException.Validation("receivedDate", "Received date must be YYYY-MM-DD.");
 
@@ -316,7 +315,9 @@ public sealed class PurchasingService
                     throw AppException.Validation("expiryDate", "Expiry date is required for medicine batches.");
                 }
 
-                var lot = input.LotNumber.Trim();
+                var lot = string.IsNullOrWhiteSpace(input.LotNumber)
+                    ? $"GR-{receipt.GoodsReceiptId}-{lineIndex + 1}"
+                    : input.LotNumber.Trim();
                 var batch = await _db.Batches.FirstOrDefaultAsync(b =>
                     b.ProductId == productId &&
                     b.SupplierId == po.SupplierId &&
@@ -365,14 +366,13 @@ public sealed class PurchasingService
                 var receiptLine = new GoodsReceiptLine
                 {
                     GoodsReceiptId = receipt.GoodsReceiptId,
-                    PurchaseOrderLineId = poLineId,
+                    PurchaseOrderLine = poLine,
                     BatchId = batch.BatchId,
                     QuantityReceived = qty,
                     DiscrepancyReason = string.IsNullOrWhiteSpace(input.DiscrepancyReason) ? null : input.DiscrepancyReason.Trim(),
                     StockMovementId = movement.MovementId
                 };
                 _db.GoodsReceiptLines.Add(receiptLine);
-                poLine.GoodsReceiptLines.Add(receiptLine);
             }
 
             foreach (var poLine in po.Lines)
@@ -606,9 +606,8 @@ public sealed class InventoryService
         return MapBatch(batch, CairoClock.TodayInCairo());
     }
 
-    public async Task<BatchDto> ApproveReleaseAsync(long batchId, string reason, long adminUserId, CancellationToken ct)
+    public async Task<BatchDto> ApproveReleaseAsync(long batchId, string? reason, long adminUserId, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(reason)) throw AppException.Validation("reason", "Release reason is required.");
         var batch = await _db.Batches.Include(b => b.Product).Include(b => b.Supplier)
             .FirstOrDefaultAsync(b => b.BatchId == batchId, ct)
             ?? throw AppException.NotFound("Batch not found.");
@@ -628,7 +627,8 @@ public sealed class InventoryService
         batch.ReleaseRequestedAt = null;
         await _db.SaveChangesAsync(ct);
 
-        await _audit.RecordAsync(adminUserId, action, "batch", batch.BatchId.ToString(), reason.Trim(), ct: ct);
+        var auditReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+        await _audit.RecordAsync(adminUserId, action, "batch", batch.BatchId.ToString(), auditReason, ct: ct);
         return MapBatch(batch, today);
     }
 

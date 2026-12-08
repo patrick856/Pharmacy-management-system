@@ -11,7 +11,7 @@ import { SalesPage } from '../pages/SalesPage';
 import { SuppliersPage } from '../pages/SuppliersPage';
 import { UsersPage } from '../pages/UsersPage';
 import { pharmacyApi } from '../services/pharmacyApi';
-import type { CurrentUser, ProductSummary } from '../types/api';
+import type { CurrentUser, PrescriptionDetail, ProductSummary } from '../types/api';
 
 let mockUser: CurrentUser = {
   id: '1',
@@ -37,14 +37,18 @@ vi.mock('../services/pharmacyApi', () => ({
     listBatches: vi.fn(),
     approveRelease: vi.fn(),
     listSuppliers: vi.fn(),
+    updateSupplier: vi.fn(),
     listProducts: vi.fn(),
     getProduct: vi.fn(),
     updateProduct: vi.fn(),
     listPurchaseOrders: vi.fn(),
     createPurchaseOrder: vi.fn(),
     updatePurchaseOrder: vi.fn(),
+    createGoodsReceipt: vi.fn(),
+    confirmGoodsReceipt: vi.fn(),
     listSales: vi.fn(),
     getPrescriptionQueue: vi.fn(),
+    createPrescription: vi.fn(),
     listUsers: vi.fn(),
     listAuditLogs: vi.fn(),
   },
@@ -246,8 +250,10 @@ describe('Redesigned Pages Across Roles', () => {
     expect(screen.getByRole('heading', { name: 'Quarantine Batch' })).toBeInTheDocument();
   });
 
-  it('opens unified Edit Supplier modal for Pharmacist on SuppliersPage', async () => {
-    mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
+  it.each(['Admin', 'Pharmacist'] as const)('offers supplier actions to %s', async (role) => {
+    mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role };
+    const inactiveSupplier = { id: '3', supplierName: 'Cairo Med', contactName: 'Hana', isActive: false, createdAt: '2026-12-01T10:00:00Z' };
+    vi.mocked(pharmacyApi.updateSupplier).mockResolvedValue({ data: inactiveSupplier });
     render(
       <MemoryRouter>
         <SuppliersPage />
@@ -255,10 +261,16 @@ describe('Redesigned Pages Across Roles', () => {
     );
 
     expect(await screen.findByText('Cairo Med')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Supplier' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByLabelText('Supplier name *')).toHaveValue('Cairo Med');
     expect(dialog.getByLabelText('Contact name')).toHaveValue('Hana');
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    vi.mocked(pharmacyApi.listSuppliers).mockResolvedValueOnce({ data: [inactiveSupplier] });
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
+    expect(await screen.findByRole('button', { name: 'Reactivate' })).toBeInTheDocument();
+    expect(pharmacyApi.updateSupplier).toHaveBeenCalledWith('3', { isActive: false });
   });
 
   it('lets admins release quarantine directly from Batches & Movements', async () => {
@@ -276,10 +288,10 @@ describe('Redesigned Pages Across Roles', () => {
     render(<BatchesPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Release Batch' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Release Batch' }));
-    fireEvent.change(dialog.getByRole('textbox', { name: 'Audit reason *' }), { target: { value: 'Batch verified' } });
+    expect(dialog.getByRole('textbox', { name: 'Audit reason (optional)' })).not.toBeRequired();
     fireEvent.click(dialog.getByRole('button', { name: 'Release Batch' }));
 
-    expect(pharmacyApi.approveRelease).toHaveBeenCalledWith('10', 'Batch verified');
+    expect(pharmacyApi.approveRelease).toHaveBeenCalledWith('10', undefined);
     expect(await screen.findByText('Batch status updated and audited.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Request Release' })).not.toBeInTheDocument();
   });
@@ -338,9 +350,9 @@ describe('Redesigned Pages Across Roles', () => {
     );
 
     expect(await screen.findByText('Fictional Patient')).toBeInTheDocument();
-    expect(screen.getByText('Prescriber: Dr. Demo')).toBeInTheDocument();
-    expect(screen.getByText('Issued: 2026-12-07')).toBeInTheDocument();
-    expect(screen.getByText('Directions: 1 tab twice daily')).toBeInTheDocument();
+    expect(screen.getByText('Dr. Demo')).toBeInTheDocument();
+    expect(screen.queryByText(/2026-12-07/)).not.toBeInTheDocument();
+    expect(screen.getByText('Notes: 1 tab twice daily')).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add to Review Queue' })).not.toBeInTheDocument();
 
@@ -351,9 +363,52 @@ describe('Redesigned Pages Across Roles', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Correct details' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Correct details' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Correct Prescription #7')).toBeInTheDocument();
+  });
+
+  it('records prescriptions with just a product and separates completed records from the active queue', async () => {
+    mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
+    const active: PrescriptionDetail = {
+      id: '7', patientName: 'Active Patient', source: 'manual_entry', prescriptionStatus: 'ready',
+      createdAt: '2026-12-08T10:00:00Z', flags: [], lines: [], dispenses: [],
+    };
+    const dispensed = { ...active, id: '8', patientName: 'Dispensed Patient', prescriptionStatus: 'dispensed' };
+    const cancelled = { ...active, id: '9', patientName: 'Cancelled Patient', prescriptionStatus: 'cancelled' };
+    vi.mocked(pharmacyApi.getPrescriptionQueue).mockImplementation(async (status) => ({
+      data: status === 'dispensed' ? [dispensed] : status === 'cancelled' ? [cancelled] : [active],
+    }));
+    vi.mocked(pharmacyApi.listProducts).mockResolvedValue({ data: [{
+      id: '2', productCode: 'MED-002', brandName: 'Demo Medicine', unitOfMeasure: 'pack',
+      category: 'medicine', prescriptionClass: 'OTC', salePrice: '50.00', currencyCode: 'EGP',
+      isActive: true, saleableQuantity: '20', availability: 'in_stock', aliases: [],
+    }] });
+    vi.mocked(pharmacyApi.createPrescription).mockResolvedValue({ data: active });
+
+    render(<PrescriptionsPage />);
+    expect(await screen.findByText('Active Patient')).toBeInTheDocument();
+    expect(screen.queryByText('Dispensed Patient')).not.toBeInTheDocument();
+    expect(screen.queryByText('Cancelled Patient')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Patient name/), { target: { value: 'New Patient' } });
+    await screen.findByRole('option', { name: 'Demo Medicine' });
+    fireEvent.change(screen.getByLabelText('Catalogue product'), { target: { value: '2' } });
+    expect(screen.getByLabelText('Notes (optional)')).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Review Queue' }));
+    expect(await screen.findByText('Prescription added to the review queue.')).toBeInTheDocument();
+    expect(pharmacyApi.createPrescription).toHaveBeenCalledWith({
+      patient: { displayName: 'New Patient', dateOfBirth: null },
+      lines: [{ productId: '2', prescribedItemText: undefined, directionsText: null, quantityPrescribed: '1' }],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dispensed' }));
+    expect(await screen.findByText('Dispensed Patient')).toBeInTheDocument();
+    expect(screen.queryByText('Active Patient')).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelled' }));
+    expect(await screen.findByText('Cancelled Patient')).toBeInTheDocument();
+    expect(screen.queryByText('Dispensed Patient')).not.toBeInTheDocument();
   });
 
   it('shows the purchase order ledger without management controls for Admin', async () => {
@@ -396,10 +451,11 @@ describe('Redesigned Pages Across Roles', () => {
     fireEvent.click(save);
     expect(await screen.findByText('Draft purchase order created.')).toBeInTheDocument();
     expect(pharmacyApi.createPurchaseOrder).toHaveBeenCalledWith({
-      supplierId: '3', notes: null, lines: [{ productId: '2', quantityOrdered: '1', expectedUnitCost: '0.00' }],
+      supplierId: '3', notes: null, lines: [{ productId: '2', quantityOrdered: '1' }],
     });
     expect(screen.queryByLabelText('Expected delivery')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Reference')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Expected unit cost')).not.toBeInTheDocument();
   });
 
   it('saves draft edits while clearing optional notes and leaving legacy fields out of the request', async () => {
@@ -422,6 +478,36 @@ describe('Redesigned Pages Across Roles', () => {
       notes: '', lines: [{ productId: '2', quantityOrdered: '2', expectedUnitCost: '10.00' }],
     }));
     expect(await screen.findByText('Draft purchase order #12 updated.')).toBeInTheDocument();
+  });
+
+  it('records the actual cost and shows the generated lot when receiving a purchase order', async () => {
+    mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
+    vi.mocked(pharmacyApi.listPurchaseOrders).mockResolvedValue({ data: [{
+      id: '12', supplierId: '3', supplierName: 'Cairo Med', orderStatus: 'submitted', orderedAt: '2026-12-08T10:00:00Z',
+      lines: [{ id: '1', productId: '2', productName: 'Demo Medicine', unitOfMeasure: 'pack',
+        quantityOrdered: '2', quantityReceived: '0', quantityRemaining: '2', expectedUnitCost: '10.00', lineStatus: 'open' }],
+    }] });
+    vi.mocked(pharmacyApi.createGoodsReceipt).mockResolvedValue({ data: { id: '5' } });
+    vi.mocked(pharmacyApi.confirmGoodsReceipt).mockResolvedValue({ data: { lines: [{ lotNumber: 'GR-5-1' }] } });
+
+    render(<PurchaseOrdersPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Receive Delivery' }));
+    const actualCost = screen.getByLabelText('Actual unit cost');
+    expect(actualCost).toHaveValue(null);
+    fireEvent.change(screen.getByLabelText('Received qty'), { target: { value: '2' } });
+    expect(screen.getByLabelText('Supplier lot number (optional)')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Expiry date'), { target: { value: '2099-01-01' } });
+    const confirm = screen.getByRole('button', { name: 'Confirm Receipt' });
+    fireEvent.click(confirm);
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter the actual unit cost');
+    expect(pharmacyApi.createGoodsReceipt).not.toHaveBeenCalled();
+
+    fireEvent.change(actualCost, { target: { value: '11.50' } });
+    fireEvent.click(confirm);
+    expect(await screen.findByText('Receipt confirmed for PO #12. Stock updated. Lot: GR-5-1.')).toBeInTheDocument();
+    expect(pharmacyApi.confirmGoodsReceipt).toHaveBeenCalledWith('5', [
+      expect.objectContaining({ unitCost: '11.50', lotNumber: undefined }),
+    ], expect.any(String));
   });
 
   it('renders UsersPage and AuditLogsPage for Admin with custom modals', async () => {

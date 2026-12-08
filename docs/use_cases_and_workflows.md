@@ -288,7 +288,7 @@ Only the three agreed roles appear here: **Admin**, **Pharmacist** (including ca
 - Batch reference does not exist: reject the action and request a valid batch.
 - Similar products exist: require explicit batch/product confirmation before applying the status.
 - User lacks permission: reject with no change.
-- An Admin releases non-expired quarantined stock directly or approves an existing request. Record the release reason and keep the quarantine event in the audit history.
+- An Admin releases non-expired quarantined stock directly or approves an existing request. Record the release and any reason supplied, and keep the quarantine event in the audit history.
 
 **Postconditions:** The affected batch remains traceable and cannot be sold while blocked.
 
@@ -359,7 +359,7 @@ These are the canonical status values used by the database, API, and frontend.
 | Purchase order | `draft` → `submitted` → `partially_received` → `received`; eligible draft/submitted orders may be `cancelled`. |
 | Purchase order line | `open` → `partially_received` → `received`; an eligible line may be `cancelled`. |
 | Goods receipt | `draft` → `confirmed`; an unconfirmed receipt may be `cancelled`. |
-| Batch | `available`, `quarantined`, `recalled`, `expired`, `depleted`. An Admin can release a non-expired quarantined batch with an audit reason. |
+| Batch | `available`, `quarantined`, `recalled`, `expired`, `depleted`. An Admin can release a non-expired quarantined batch with an optional reason. |
 | Sale | `completed`, `partially_refunded`, `refunded`, `voided`; checkout creates a completed sale directly. |
 | Payment | `completed`, `reversed`; exactly one cash or card payment per completed sale. |
 | Prescription | `pending_review`, `ready`, `partially_dispensed`, `dispensed`, `awaiting_stock`, `awaiting_clarification`, `cancelled`. |

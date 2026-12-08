@@ -238,10 +238,10 @@ describe('Reports UI', () => {
     expect(within(screen.getByRole('row', { name: /LOT-EXPIRED/ })).queryByRole('button')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Approve Release' }));
     const dialog = within(screen.getByRole('dialog', { name: 'Approve Batch Release' }));
-    fireEvent.change(dialog.getByRole('textbox', { name: 'Audit reason *' }), { target: { value: 'Stock inspection completed' } });
+    expect(dialog.getByRole('textbox', { name: 'Audit reason (optional)' })).not.toBeRequired();
     fireEvent.click(dialog.getByRole('button', { name: 'Approve Release' }));
 
-    expect(pharmacyApi.approveRelease).toHaveBeenCalledWith('13', 'Stock inspection completed');
+    expect(pharmacyApi.approveRelease).toHaveBeenCalledWith('13', undefined);
     await waitFor(() => expect(screen.queryByText('LOT-REQUESTED')).not.toBeInTheDocument());
   });
 

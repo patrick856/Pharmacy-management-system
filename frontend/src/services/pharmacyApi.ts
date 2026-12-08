@@ -71,7 +71,7 @@ export const pharmacyApi = {
     apiFetch<StockMovement>('/stock-adjustments', { method: 'POST', body: JSON.stringify(payload) }),
   quarantineBatch: (batchId: string, reason: string) =>
     apiFetch<Batch>(`/batches/${batchId}/quarantine`, { method: 'POST', body: JSON.stringify({ reason }) }),
-  approveRelease: (batchId: string, reason: string) =>
+  approveRelease: (batchId: string, reason?: string) =>
     apiFetch<Batch>(`/batches/${batchId}/approve-release`, { method: 'POST', body: JSON.stringify({ reason }) }),
   rejectRelease: (batchId: string, reason: string) =>
     apiFetch<Batch>(`/batches/${batchId}/reject-release`, { method: 'POST', body: JSON.stringify({ reason }) }),
@@ -101,7 +101,7 @@ export const pharmacyApi = {
       body: JSON.stringify({ supplierDocumentReference }),
     }),
   confirmGoodsReceipt: (receiptId: string, lines: unknown[], idempotencyKey: string) =>
-    apiFetch<unknown>(`/goods-receipts/${receiptId}/confirm`, {
+    apiFetch<{ lines: { lotNumber: string }[] }>(`/goods-receipts/${receiptId}/confirm`, {
       method: 'POST',
       idempotencyKey,
       body: JSON.stringify({ lines }),
@@ -122,8 +122,11 @@ export const pharmacyApi = {
     apiFetch<Sale>(`/sales/${saleId}/void`, { method: 'POST', body: JSON.stringify({ reason }) }),
 
   // Prescriptions
-  getPrescriptionQueue: () =>
-    apiFetch<PrescriptionDetail[]>('/prescriptions/queue'),
+  getPrescriptionQueue: (status: string, page: number, search: string) => {
+    const params = new URLSearchParams({ status, page: String(page) });
+    if (search.trim()) params.set('q', search.trim());
+    return apiFetch<PrescriptionDetail[]>(`/prescriptions/queue?${params.toString()}`);
+  },
   createPrescription: (payload: Record<string, unknown>) =>
     apiFetch<PrescriptionDetail>('/prescriptions', { method: 'POST', body: JSON.stringify(payload) }),
   updatePrescription: (id: string, payload: Record<string, unknown>) =>

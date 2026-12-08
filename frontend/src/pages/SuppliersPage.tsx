@@ -11,6 +11,7 @@ import type { Supplier } from '../types/api';
 // UI-06: Suppliers
 export function SuppliersPage() {
   const { user } = useAuth();
+  const canManageSuppliers = user?.role === 'Admin' || user?.role === 'Pharmacist';
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -104,7 +105,7 @@ export function SuppliersPage() {
         <StatCard label="Inactive" value={suppliers.length - activeCount} hint="Preserved for historical orders" tone="neutral" />
       </section>
 
-      {user?.role === 'Pharmacist' && (
+      {canManageSuppliers && (
         <SectionCard title="Add New Supplier">
           <form onSubmit={handleCreate}>
             <div className="inline-fields">
@@ -172,7 +173,7 @@ export function SuppliersPage() {
                       <td>{s.phone || '—'}</td>
                       <td><StatusBadge status={s.isActive ? 'available' : 'inactive'} /></td>
                       <td>
-                        {user?.role === 'Pharmacist' && (
+                        {canManageSuppliers && (
                           <div className="table-actions">
                             <button type="button" className="btn" onClick={() => openEdit(s)}>Edit</button>
                             <button type="button" className="btn" onClick={async () => {
@@ -192,7 +193,7 @@ export function SuppliersPage() {
       )}
 
       <Modal
-        open={Boolean(editingSupplier)}
+        open={canManageSuppliers && Boolean(editingSupplier)}
         title={editingSupplier ? `Edit Supplier — ${editingSupplier.supplierName}` : 'Edit Supplier'}
         onClose={() => setEditingSupplier(null)}
       >

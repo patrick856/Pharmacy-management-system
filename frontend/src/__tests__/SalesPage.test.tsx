@@ -29,7 +29,10 @@ it('offers admins the actions allowed by each sale status', async () => {
   vi.mocked(pharmacyApi.listSales).mockResolvedValue({ data: [
     completedSale,
     { ...completedSale, id: '102', saleStatus: 'partially_refunded' },
-    { ...completedSale, id: '103', saleStatus: 'refunded' },
+    { ...completedSale, id: '103', saleStatus: 'refunded', lines: [{
+      id: '1', productId: '8', descriptionSnapshot: 'Demo Medicine 500 mg', quantity: '2',
+      unitPriceSnapshot: '25.00', lineTotal: '50.00', allocations: [],
+    }] },
     { ...completedSale, id: '104', saleStatus: 'voided' },
   ] });
 
@@ -39,8 +42,13 @@ it('offers admins the actions allowed by each sale status', async () => {
   const partiallyRefunded = within(screen.getByRole('row', { name: /#102/ }));
   expect(partiallyRefunded.getByRole('button', { name: 'Return / Refund' })).toBeInTheDocument();
   expect(partiallyRefunded.queryByRole('button', { name: 'Void' })).toBeNull();
-  expect(within(screen.getByRole('row', { name: /#103/ })).queryByRole('button')).toBeNull();
-  expect(within(screen.getByRole('row', { name: /#104/ })).queryByRole('button')).toBeNull();
+  const refunded = within(screen.getByRole('row', { name: /#103/ }));
+  expect(refunded.queryByRole('button', { name: 'Return / Refund' })).toBeNull();
+  expect(within(screen.getByRole('row', { name: /#104/ })).getByRole('button', { name: 'View Items' })).toBeInTheDocument();
+  fireEvent.click(refunded.getByRole('button', { name: 'View Items' }));
+  const items = within(screen.getByRole('dialog', { name: 'Items Sold for Sale #103' }));
+  expect(items.getByRole('row', { name: /Demo Medicine 500 mg 2 25.00 EGP 50.00 EGP/ })).toBeInTheDocument();
+  fireEvent.click(items.getByRole('button', { name: 'Close dialog' }));
 
   fireEvent.click(completed.getByRole('button', { name: 'Return / Refund' }));
   expect(screen.getByRole('dialog', { name: 'Return / Refund Sale #101' })).toBeInTheDocument();

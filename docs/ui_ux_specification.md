@@ -110,14 +110,14 @@ Each summary should link to the relevant filtered list. Display timestamps and d
 
 - Supplier list supports search and active/inactive filters.
 - Purchase-order list supports supplier, status, and date filters.
-- Order form supports product lines, requested quantity, expected unit cost, and expected delivery date.
+- The order form records product lines, requested quantities, and optional notes. Actual unit cost is entered when receiving a delivery.
 - Show clear order status and allowed next actions. Prevent editing submitted/received orders except through explicitly allowed workflows.
 - Admin sees permitted read-only summaries; Inventory sees create/edit/submit controls.
 
 ### UI-07/UI-08 — Goods receipt
 
 - Show ordered versus received quantity for each line and the remaining quantity.
-- Receipt line captures product, lot number, received date, expiry date, actual quantity, unit cost, and discrepancy reason when applicable.
+- Receipt line captures product, received date, expiry date, actual quantity, unit cost, and any discrepancy reason. A supplier lot number can be entered, or the system generates one on confirmation.
 - Require review of discrepancies before confirmation.
 - Confirmation warns that stock and batch records will be updated. Disable repeat submission while the request is pending; use API idempotency support.
 - A successful receipt screen shows receipt reference, created batches, and updated order state.
@@ -152,8 +152,8 @@ Each summary should link to the relevant filtered list. Display timestamps and d
 
 ### UI-12/UI-13 — Prescription queue and detail
 
-- The queue supports status filters and search by prescription number, patient, or item. Admin sees read-only patient names and prescription details. Pharmacist can manage the workflow.
-- Detail screen displays source information and directions exactly as entered; missing/unclear items are flagged for clarification.
+- The active queue shows work in progress with status filters and search by prescription number, patient, or item. Dispensed and cancelled prescriptions appear in separate history views. Admin sees read-only details. Pharmacist can manage the active workflow.
+- Each new prescription line uses a catalogue product, a quantity, and optional notes. The form and queue omit issue date and source.
 - Review action requires a selected outcome and, where needed, a note. Do not present automatic clinical suggestions.
 - Dispense form shows prescribed, previously dispensed, remaining, and proposed quantities separately.
 - The backend allocates eligible batches automatically using FEFO. Show the assigned lot/expiry and allocation result before confirmation; Pharmacist cannot override the allocation.

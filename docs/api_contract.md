@@ -149,8 +149,8 @@ Create/update payloads may include only editable catalogue fields. Clients must 
 | Method and path | Allowed roles | Purpose |
 |---|---|---|
 | `GET /suppliers` | Admin, Inventory | Search/list supplier records. |
-| `POST /suppliers` | Inventory | Create supplier. |
-| `PATCH /suppliers/{supplierId}` | Inventory | Update or deactivate supplier. |
+| `POST /suppliers` | Admin, Pharmacist | Create supplier. |
+| `PATCH /suppliers/{supplierId}` | Admin, Pharmacist | Update, deactivate, or reactivate supplier. |
 | `GET /purchase-orders` | Admin, Inventory | List orders with status/supplier/date filters. |
 | `POST /purchase-orders` | Inventory | Create a draft purchase order with lines. |
 | `GET /purchase-orders/{orderId}` | Admin, Inventory | Read order and receipt summary. |
@@ -167,7 +167,7 @@ Purchase-order create example:
   "supplierId": "sup_45",
   "expectedDeliveryDate": "2026-12-15",
   "lines": [
-    { "productId": "prd_123", "quantityOrdered": "30", "expectedUnitCost": "75.00" }
+    { "productId": "prd_123", "quantityOrdered": "30" }
   ]
 }
 ```
@@ -180,7 +180,6 @@ Receipt confirmation example:
     {
       "purchaseOrderLineId": "pol_1",
       "productId": "prd_123",
-      "lotNumber": "LOT-AB12",
       "receivedDate": "2026-12-07",
       "expiryDate": "2028-06-30",
       "quantityReceived": "20",
@@ -193,6 +192,8 @@ Receipt confirmation example:
 
 Confirming receipt requires an `Idempotency-Key` header. Repeating the same key and request must not create duplicate stock. If any required receipt line fails validation, no receipt movement is committed unless the team explicitly designs a per-line partial-confirmation workflow.
 
+Each line may include a supplier `lotNumber`. A blank or omitted value is replaced with a system lot number when the receipt is confirmed. The response returns the lot number recorded for each line.
+
 ## 6. Inventory and batch operations
 
 | Method and path | Allowed roles | Purpose |
@@ -202,7 +203,7 @@ Confirming receipt requires an `Idempotency-Key` header. Repeating the same key 
 | `GET /batches/{batchId}/movements` | Admin, Pharmacist, Inventory | View allowed stock movement history. |
 | `POST /stock-adjustments` | Inventory | Record a count correction, damage, or wastage with reason. |
 | `POST /batches/{batchId}/quarantine` | Inventory | Quarantine a batch and exclude it from saleable availability. |
-| `POST /batches/{batchId}/approve-release` | Admin | Release a non-expired quarantined batch immediately or approve an existing release request, with an audit reason. |
+| `POST /batches/{batchId}/approve-release` | Admin | Release a non-expired quarantined batch immediately or approve an existing release request. The request body and its `reason` field are optional. |
 | `POST /supplier-returns` | Inventory | Record supplier return and decrease eligible batch stock. |
 
 Adjustment example:
@@ -267,7 +268,7 @@ The backend confirms quantities/amounts against the original sale and previous r
 
 | Method and path | Allowed roles | Purpose |
 |---|---|---|
-| `GET /prescriptions/queue` | Admin, Pharmacist | List prescriptions with patient names, prescribers, issue dates, status, directions, and line quantities. The Pharmacist response also includes patient dates of birth, review notes, and dispense history when recorded. |
+| `GET /prescriptions/queue` | Admin, Pharmacist | List prescriptions and their line details. Use `status=active` for work in progress, `status=dispensed` or `status=cancelled` for history, and `q` to search by ID, patient, or item. The Pharmacist response also includes patient dates of birth, review notes, and dispense history when recorded. |
 | `POST /prescriptions` | Pharmacist | Create prescription and lines from recorded source information. |
 | `GET /prescriptions/{prescriptionId}` | Pharmacist | Read prescription detail. |
 | `PATCH /prescriptions/{prescriptionId}` | Pharmacist | Correct permitted information while preserving audit history. |
@@ -275,6 +276,8 @@ The backend confirms quantities/amounts against the original sale and previous r
 | `POST /prescriptions/{prescriptionId}/dispenses` | Pharmacist | Record full/partial dispense, allocations, and stock movements atomically. |
 | `POST /prescriptions/{prescriptionId}/cancel` | Pharmacist | Cancel an eligible prescription with a reason. |
 | `GET /reports/prescription-work-queue` | Pharmacist; Admin aggregate only | View role-permitted operational queue summary. |
+
+The queue form sends a catalogue product and quantity per line, with optional notes in `directionsText`. The server supplies the product description when `prescribedItemText` is omitted and defaults an omitted source to `manual_entry`.
 
 Create request example:
 
@@ -357,5 +360,5 @@ Reports accept agreed filters such as `from`, `to`, `status`, `productId`, and p
 - Use JSON `camelCase`, string IDs, EGP amounts as decimal strings with two places, quantity strings with up to three decimals, dates as `YYYY-MM-DD`, and ISO 8601 UTC timestamps.
 - Checkout directly creates a completed sale and one `cash` or `card` payment. Tax, discounts, split tender, and report export are excluded.
 - FEFO allocation is performed by the backend. Clients do not choose batches for sales or dispenses. The server returns batch allocation details after success.
-- Any Admin can release a non-expired quarantined batch with an audited reason and resolve existing release requests.
+- Any Admin can release a non-expired quarantined batch or approve an existing release request. The audit entry includes the reason when supplied.
 - Canonical statuses match the Data Dictionary and Use Cases documents exactly. Protected requests are validated and authorized by the backend.

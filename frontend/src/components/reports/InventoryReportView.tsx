@@ -45,7 +45,7 @@ export function InventoryReportView({ report, onBatchReleased }: { report: Inven
     setReleaseTarget(null);
     setReleaseError('');
     try {
-      await pharmacyApi.approveRelease(releaseTarget.batchId, reason);
+      await pharmacyApi.approveRelease(releaseTarget.batchId, reason || undefined);
       onBatchReleased();
     } catch (err) {
       setReleaseError(err instanceof Error ? err.message : 'Could not release the batch.');
@@ -375,7 +375,8 @@ export function InventoryReportView({ report, onBatchReleased }: { report: Inven
         open={canManageBatches && Boolean(releaseTarget)}
         title={releaseTarget?.releaseRequested ? 'Approve Batch Release' : 'Release Batch'}
         subtitle={releaseTarget ? `${releaseTarget.productName} · Lot ${releaseTarget.lotNumber}` : undefined}
-        label="Audit reason *"
+        label="Audit reason (optional)"
+        required={false}
         multiline
         confirmLabel={releaseTarget?.releaseRequested ? 'Approve Release' : 'Release Batch'}
         onCancel={() => setReleaseTarget(null)}

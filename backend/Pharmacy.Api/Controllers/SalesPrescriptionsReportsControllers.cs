@@ -82,9 +82,9 @@ public sealed class PrescriptionsController : ControllerBase
     [HttpGet("queue")]
     [Authorize(Policy = "AdminOrPharmacist")]
     public async Task<ActionResult<ApiResponse<IReadOnlyList<PrescriptionDetailDto>>>> Queue(
-        [FromQuery] string? status, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
+        [FromQuery] string? status, [FromQuery] string? q, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
-        var (items, meta) = await _service.GetQueueAsync(status, page, pageSize, User.IsInRole(RoleNames.Pharmacist), ct);
+        var (items, meta) = await _service.GetQueueAsync(status, q, page, pageSize, User.IsInRole(RoleNames.Pharmacist), ct);
         return Ok(new ApiResponse<IReadOnlyList<PrescriptionDetailDto>>(items, meta));
     }
 

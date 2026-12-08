@@ -436,7 +436,7 @@ public sealed class PrescriptionService
     }
 
     public async Task<(IReadOnlyList<PrescriptionDetailDto> Items, PagedMeta Meta)> GetQueueAsync(
-        string? status, int page, int pageSize, bool includeWorkflowDetails, CancellationToken ct)
+        string? status, string? search, int page, int pageSize, bool includeWorkflowDetails, CancellationToken ct)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
@@ -452,10 +452,27 @@ public sealed class PrescriptionService
                 .Include(p => p.Dispenses).ThenInclude(d => d.Lines).ThenInclude(dl => dl.Allocations).ThenInclude(a => a.Batch);
         }
 
-        if (!string.IsNullOrWhiteSpace(status)) q = q.Where(p => p.PrescriptionStatus == status);
+        if (status == "active")
+        {
+            q = q.Where(p => p.PrescriptionStatus != PrescriptionStatuses.Dispensed
+                && p.PrescriptionStatus != PrescriptionStatuses.Cancelled);
+        }
+        else if (!string.IsNullOrWhiteSpace(status))
+        {
+            q = q.Where(p => p.PrescriptionStatus == status);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            q = q.Where(p => p.PrescriptionId.ToString().Contains(term)
+                || p.Patient.DisplayName.Contains(term)
+                || p.Lines.Any(l => l.PrescribedItemText.Contains(term)));
+        }
 
         int total = await q.CountAsync(ct);
         var list = await q.OrderByDescending(p => p.CreatedAt)
+            .ThenByDescending(p => p.PrescriptionId)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
 
         return (list.Select(p => MapDetail(p, includeWorkflowDetails)).ToList(), new PagedMeta(page, pageSize, total));
@@ -479,7 +496,8 @@ public sealed class PrescriptionService
     {
         if (req.Patient is null || string.IsNullOrWhiteSpace(req.Patient.DisplayName))
             throw AppException.Validation("patient.displayName", "Patient display name is required.");
-        if (!PrescriptionSources.All.Contains(req.Source))
+        var source = req.Source ?? PrescriptionSources.ManualEntry;
+        if (!PrescriptionSources.All.Contains(source))
             throw AppException.Validation("source", "Source must be paper, manual_entry, or other.");
         if (req.Lines is null || req.Lines.Count == 0)
             throw AppException.Validation("lines", "At least one prescription line is required.");
@@ -512,41 +530,20 @@ public sealed class PrescriptionService
             CreatedAt = now,
             IsActive = true
         };
-        _db.Patients.Add(patient);
-        await _db.SaveChangesAsync(ct);
-
         var rx = new Prescription
         {
-            PatientId = patient.PatientId,
+            Patient = patient,
             PrescriberId = prescriberId,
             CreatedBy = pharmacistUserId,
             IssueDate = issueDate,
-            Source = req.Source,
+            Source = source,
             PrescriptionStatus = PrescriptionStatuses.PendingReview,
             CreatedAt = now
         };
 
         foreach (var line in req.Lines)
         {
-            if (string.IsNullOrWhiteSpace(line.PrescribedItemText))
-                throw AppException.Validation("lines", "Prescribed item text is required.");
-            if (string.IsNullOrWhiteSpace(line.DirectionsText))
-                throw AppException.Validation("lines", "Directions text must be recorded from source (never invented).");
-            if (!Formatting.TryParseDecimal(line.QuantityPrescribed, out var qty) || qty <= 0m)
-                throw AppException.Validation("lines", "Prescribed quantity must be positive.");
-
-            long? productId = null;
-            if (!string.IsNullOrWhiteSpace(line.ProductId) && Formatting.TryParseLong(line.ProductId, out var prodId))
-                productId = prodId;
-
-            rx.Lines.Add(new PrescriptionLine
-            {
-                ProductId = productId,
-                PrescribedItemText = line.PrescribedItemText.Trim(),
-                DirectionsText = line.DirectionsText.Trim(),
-                QuantityPrescribed = qty,
-                LineStatus = PrescriptionStatuses.PendingReview
-            });
+            rx.Lines.Add(await BuildPrescriptionLineAsync(line, ct));
         }
 
         _db.Prescriptions.Add(rx);
@@ -580,28 +577,7 @@ public sealed class PrescriptionService
             var replacement = new List<PrescriptionLine>();
             foreach (var line in req.Lines)
             {
-                if (string.IsNullOrWhiteSpace(line.PrescribedItemText)) throw AppException.Validation("lines", "Prescribed item text is required.");
-                if (string.IsNullOrWhiteSpace(line.DirectionsText)) throw AppException.Validation("lines", "Directions must be entered from the prescription source.");
-                if (!Formatting.TryParseDecimal(line.QuantityPrescribed, out var quantity) || quantity <= 0m)
-                    throw AppException.Validation("lines", "Prescribed quantity must be positive.");
-
-                long? productId = null;
-                if (!string.IsNullOrWhiteSpace(line.ProductId))
-                {
-                    if (!Formatting.TryParseLong(line.ProductId, out var parsedId)
-                        || !await _db.Products.AnyAsync(p => p.ProductId == parsedId, ct))
-                        throw AppException.Validation("lines", "Selected product was not found.");
-                    productId = parsedId;
-                }
-                replacement.Add(new PrescriptionLine
-                {
-                    PrescriptionId = rx.PrescriptionId,
-                    ProductId = productId,
-                    PrescribedItemText = line.PrescribedItemText.Trim(),
-                    DirectionsText = line.DirectionsText.Trim(),
-                    QuantityPrescribed = quantity,
-                    LineStatus = PrescriptionStatuses.PendingReview
-                });
+                replacement.Add(await BuildPrescriptionLineAsync(line, ct));
             }
             _db.PrescriptionLines.RemoveRange(rx.Lines);
             rx.Lines.Clear();
@@ -787,11 +763,44 @@ public sealed class PrescriptionService
         return await GetByIdAsync(rxId, ct);
     }
 
+    private async Task<PrescriptionLine> BuildPrescriptionLineAsync(CreatePrescriptionLineInput input, CancellationToken ct)
+    {
+        if (!Formatting.TryParseDecimal(input.QuantityPrescribed, out var quantity) || quantity <= 0m)
+            throw AppException.Validation("lines", "Prescribed quantity must be positive.");
+
+        Product? product = null;
+        if (!string.IsNullOrWhiteSpace(input.ProductId))
+        {
+            if (!Formatting.TryParseLong(input.ProductId, out var productId))
+                throw AppException.Validation("lines", "Selected product was not found.");
+            product = await _db.Products.AsNoTracking().FirstOrDefaultAsync(p => p.ProductId == productId, ct)
+                ?? throw AppException.Validation("lines", "Selected product was not found.");
+        }
+
+        var item = input.PrescribedItemText?.Trim();
+        if (string.IsNullOrEmpty(item))
+        {
+            if (product is null) throw AppException.Validation("lines", "Select a catalogue product.");
+            item = string.IsNullOrWhiteSpace(product.Strength) ? product.BrandName : $"{product.BrandName} {product.Strength}";
+        }
+
+        var notes = input.DirectionsText?.Trim() ?? string.Empty;
+        if (notes.Length > 500) throw AppException.Validation("lines", "Notes must be 500 characters or fewer.");
+
+        return new PrescriptionLine
+        {
+            ProductId = product?.ProductId,
+            PrescribedItemText = item,
+            DirectionsText = notes,
+            QuantityPrescribed = quantity,
+            LineStatus = PrescriptionStatuses.PendingReview
+        };
+    }
+
     private static PrescriptionDetailDto MapDetail(Prescription p, bool includeWorkflowDetails = true)
     {
         var flags = new List<string>();
         if (p.PrescriberId is null) flags.Add("Missing prescriber reference — pharmacist review required.");
-        if (p.IssueDate is null) flags.Add("Missing issue date — pharmacist review required.");
         if (p.Lines.Any(l => l.ProductId is null)) flags.Add("One or more lines are not matched to a catalogue product.");
 
         return new PrescriptionDetailDto(

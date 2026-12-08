@@ -117,7 +117,7 @@ Maintain supplier contact and account details, product/supplier references, lead
 
 Support both customer returns and supplier returns through separate workflows. A customer return links to the original sale and records a refund reason and stock disposition. Returned items enter quarantine by default and do not automatically become saleable stock. Supplier returns link to the supplier and batch and decrease eligible stock.
 
-Admin can quarantine damaged or suspect batches to block them from sale or dispensing. Any Admin can release a non-expired quarantined batch directly or approve an existing request. Preserve the actor, time, and reason in the audit history for every status change.
+Admin can quarantine damaged or suspect batches to block them from sale or dispensing. Any Admin can release a non-expired quarantined batch directly or approve an existing request. The audit history records the actor and time for every status change and includes the reason when supplied.
 ### 3.9 Alerts and work queues
 
 Provide operational alerts for:

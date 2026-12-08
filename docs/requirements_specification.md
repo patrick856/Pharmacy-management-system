@@ -90,8 +90,8 @@ The detailed action matrix will be documented separately. The backend must enfor
 
 | ID | Priority | Requirement |
 |---|---|---|
-| FR-050 | M | A Pharmacist shall be able to create a prescription record with patient reference, prescriber reference if available, issue date, source, and status. |
-| FR-051 | M | A prescription shall contain one or more lines with prescribed product/ingredient, directions as entered, prescribed quantity, and line status. |
+| FR-050 | M | A Pharmacist shall be able to create a prescription record with a patient reference and status. The API accepts prescriber, issue date, and source metadata when provided. |
+| FR-051 | M | The prescription form records one or more catalogue products with prescribed quantities and optional notes. Each line has a workflow status. |
 | FR-052 | M | The system shall support statuses for review, ready/preparation, partial dispense, completed dispense, awaiting stock/clarification, and cancellation, using one agreed status vocabulary. |
 | FR-053 | M | The system shall require pharmacist review before a prescription line is marked dispensed. |
 | FR-054 | M | The system shall record dispensed quantity separately from prescribed quantity and support partial dispensing with remaining quantity/status. |
@@ -185,5 +185,5 @@ Maintain a traceability table in the test plan: **requirement ID â†’ UI screen â
 - Product categories are `medicine`, `medical_supply`, and `personal_care`; prescription class is `prescription_only`, `OTC`, or `not_applicable`.
 - Batch balance is stored and updated transactionally with the movement ledger. Medicine batches require expiry dates; non-medicine expiry may be null. Batch uniqueness is product + supplier + lot number + expiry date.
 - Payments are one cash or card method per sale. Checkout is direct and atomic; tax, discounts, split tender, and report export are excluded. Receipts are print-friendly.
-- FEFO allocation is automatic. Both customer and supplier returns, recall/quarantine controls, partial receiving, and partial dispensing are included. Any Admin can release a non-expired quarantined batch with an audit reason.
+- FEFO allocation is automatic. Both customer and supplier returns, recall/quarantine controls, partial receiving, and partial dispensing are included. Any Admin can release a non-expired quarantined batch with an optional reason.
 - Admin can read patient names and prescription details in the queue. Prescription reports provide aggregate counts. Permissions are role-based without per-user record ownership.

@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { pharmacyApi } from '../services/pharmacyApi';
 import pageStyles from '../styles/PageUI.module.css';
 import type { ProductSummary, PurchaseOrder, Supplier } from '../types/api';
-import { createIdempotencyKey, formatEgp } from '../utils/formatters';
+import { createIdempotencyKey } from '../utils/formatters';
 
 // UI-07 & UI-08: Purchase Orders & Goods Receiving
 export function PurchaseOrdersPage() {
@@ -19,13 +19,13 @@ export function PurchaseOrdersPage() {
   const [supplierId, setSupplierId] = useState('');
   const [productId, setProductId] = useState('');
   const [quantity, setQuantity] = useState('1');
-  const [unitCost, setUnitCost] = useState('0.00');
-  const [draftLines, setDraftLines] = useState<Array<{ productId: string; quantityOrdered: string; expectedUnitCost: string }>>([]);
+  const [draftLines, setDraftLines] = useState<Array<{ productId: string; quantityOrdered: string; expectedUnitCost?: string }>>([]);
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [orderNotes, setOrderNotes] = useState('');
   const [savingOrder, setSavingOrder] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [receivingOrder, setReceivingOrder] = useState<PurchaseOrder | null>(null);
+  const [confirmingReceipt, setConfirmingReceipt] = useState(false);
   const [cancellingOrder, setCancellingOrder] = useState<PurchaseOrder | null>(null);
   const [receiveFields, setReceiveFields] = useState<Record<string, { quantity: string; lotNumber: string; expiryDate: string; unitCost: string; discrepancyReason: string }>>({});
   const [statusFilter, setStatusFilter] = useState('all');
@@ -50,7 +50,6 @@ export function PurchaseOrdersPage() {
   function resetOrderLine() {
     setProductId('');
     setQuantity('1');
-    setUnitCost('0.00');
   }
 
   function readOrderLine() {
@@ -63,13 +62,7 @@ export function PurchaseOrdersPage() {
       setSaveError('Enter a quantity of at least 0.001.');
       return null;
     }
-    const expectedUnitCost = unitCost.trim() || '0.00';
-    const cost = Number(expectedUnitCost);
-    if (!Number.isFinite(cost) || cost < 0) {
-      setSaveError('Enter a non-negative unit cost.');
-      return null;
-    }
-    return { productId, quantityOrdered: quantity, expectedUnitCost };
+    return { productId, quantityOrdered: quantity };
   }
 
   async function saveOrder(e: React.FormEvent) {
@@ -130,29 +123,37 @@ export function PurchaseOrdersPage() {
   }
 
   async function receive(po: PurchaseOrder) {
+    if (confirmingReceipt) return;
+    setConfirmingReceipt(true);
     setError(null);
     try {
       const lines = po.lines.flatMap((line) => {
         const f = receiveFields[line.id];
         if (!f || Number(f.quantity) <= 0) return [];
+        if (!f.unitCost.trim()) throw new Error(`Enter the actual unit cost for ${line.productName}.`);
         return [{
           purchaseOrderLineId: line.id,
           productId: line.productId,
-          lotNumber: f.lotNumber,
+          lotNumber: f.lotNumber.trim() || undefined,
           receivedDate: new Date().toISOString().slice(0, 10),
           expiryDate: f.expiryDate || null,
           quantityReceived: f.quantity,
-          unitCost: f.unitCost || line.expectedUnitCost,
+          unitCost: f.unitCost,
           discrepancyReason: f.discrepancyReason || null,
         }];
       });
       if (!lines.length) throw new Error('Enter a received quantity for at least one line.');
       const draft = await pharmacyApi.createGoodsReceipt(po.id, `PO-${po.id}-${Date.now()}`);
-      await pharmacyApi.confirmGoodsReceipt(draft.data.id, lines, createIdempotencyKey());
-      setMsg(`Receipt confirmed for PO #${po.id}.`);
+      const confirmed = await pharmacyApi.confirmGoodsReceipt(draft.data.id, lines, createIdempotencyKey());
+      const lots = [...new Set(confirmed.data.lines.map((line) => line.lotNumber))];
+      setMsg(`Receipt confirmed for PO #${po.id}. Stock updated. ${lots.length === 1 ? 'Lot' : 'Lots'}: ${lots.join(', ')}.`);
       setReceivingOrder(null);
       await load();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Receipt failed.'); }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Receipt failed.');
+    } finally {
+      setConfirmingReceipt(false);
+    }
   }
 
   const filteredOrders = useMemo(() => {
@@ -197,14 +198,10 @@ export function PurchaseOrdersPage() {
               <label>Supplier <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} required disabled={Boolean(editingOrderId)}>
                 <option value="">Select supplier</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplierName}</option>)}
               </select></label>
-              <label>Product <select value={productId} onChange={(e) => {
-                setProductId(e.target.value);
-                const p = products.find((x) => x.id === e.target.value); if (p) setUnitCost('0.00');
-              }}>
+              <label>Product <select value={productId} onChange={(e) => setProductId(e.target.value)}>
                 <option value="">Select product</option>{products.map((p) => <option key={p.id} value={p.id}>{p.brandName} {p.strength}</option>)}
               </select></label>
               <label>Quantity <input aria-label="Order quantity" type="number" min="0.001" step="0.001" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></label>
-              <label>Expected unit cost <input aria-label="Expected unit cost" type="number" min="0" step="0.01" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} /></label>
               <button type="button" className="btn" onClick={addOrderLine}>Add line</button>
             </div>
             <div className="inline-fields" style={{ marginTop: 12 }}>
@@ -215,7 +212,7 @@ export function PurchaseOrdersPage() {
                 <strong>Draft Lines ({draftLines.length})</strong>
                 {draftLines.map((line, i) => (
                   <div key={`${line.productId}-${i}`} style={{ fontSize: '0.9rem' }}>
-                    {products.find((p) => p.id === line.productId)?.brandName} — {line.quantityOrdered} at {formatEgp(line.expectedUnitCost)}
+                    {products.find((p) => p.id === line.productId)?.brandName ?? `Product #${line.productId}`} - {line.quantityOrdered}
                   </div>
                 ))}
               </div>
@@ -257,16 +254,18 @@ export function PurchaseOrdersPage() {
                   </span>
                   <div className="inline-fields">
                     <label>Received qty <input type="number" min="0" max={line.quantityRemaining} step="0.001" value={f?.quantity ?? ''} onChange={(e) => setReceiveFields((old) => ({ ...old, [line.id]: { ...old[line.id], quantity: e.target.value } }))} /></label>
-                    <label>Lot number <input value={f?.lotNumber ?? ''} onChange={(e) => setReceiveFields((old) => ({ ...old, [line.id]: { ...old[line.id], lotNumber: e.target.value } }))} /></label>
+                    <label>Supplier lot number (optional) <input placeholder="Generated if blank" maxLength={100} value={f?.lotNumber ?? ''} onChange={(e) => setReceiveFields((old) => ({ ...old, [line.id]: { ...old[line.id], lotNumber: e.target.value } }))} /></label>
                     <label>Expiry date <input type="date" value={f?.expiryDate ?? ''} onChange={(e) => setReceiveFields((old) => ({ ...old, [line.id]: { ...old[line.id], expiryDate: e.target.value } }))} /></label>
-                    <label>Unit cost <input type="number" min="0" step="0.01" value={f?.unitCost ?? ''} onChange={(e) => setReceiveFields((old) => ({ ...old, [line.id]: { ...old[line.id], unitCost: e.target.value } }))} /></label>
+                    <label>Actual unit cost <input type="number" min="0" step="0.01" value={f?.unitCost ?? ''} onChange={(e) => setReceiveFields((old) => ({ ...old, [line.id]: { ...old[line.id], unitCost: e.target.value } }))} /></label>
                     <label>Discrepancy reason <input value={f?.discrepancyReason ?? ''} onChange={(e) => setReceiveFields((old) => ({ ...old, [line.id]: { ...old[line.id], discrepancyReason: e.target.value } }))} /></label>
                   </div>
                 </div>
               );
             })}
             <div className="form-actions">
-              <button className="btn btn-primary" type="submit">Confirm Receipt</button>
+              <button className="btn btn-primary" type="submit" disabled={confirmingReceipt}>
+                {confirmingReceipt ? 'Confirming…' : 'Confirm Receipt'}
+              </button>
               <button className="btn" type="button" onClick={() => setReceivingOrder(null)}>Cancel</button>
             </div>
           </form>
@@ -343,7 +342,7 @@ export function PurchaseOrdersPage() {
                           {(po.orderStatus === 'submitted' || po.orderStatus === 'partially_received') && (
                             <button type="button" className="btn btn-primary" onClick={() => {
                               setReceivingOrder(po);
-                              setReceiveFields(Object.fromEntries(po.lines.map((l) => [l.id, { quantity: '', lotNumber: '', expiryDate: '', unitCost: l.expectedUnitCost, discrepancyReason: '' }])));
+                              setReceiveFields(Object.fromEntries(po.lines.map((l) => [l.id, { quantity: '', lotNumber: '', expiryDate: '', unitCost: '', discrepancyReason: '' }])));
                             }}>
                               Receive Delivery
                             </button>

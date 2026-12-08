@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Pharmacy.Api.Middleware;
 using Pharmacy.Application.Common;
 using Pharmacy.Application.DTOs;
@@ -21,12 +22,12 @@ public sealed class SuppliersController : ControllerBase
         Ok(new ApiResponse<IReadOnlyList<SupplierDto>>(await _service.ListSuppliersAsync(q, activeOnly, ct)));
 
     [HttpPost]
-    [Authorize(Policy = "PharmacistOnly")]
+    [Authorize(Policy = "AdminOrPharmacist")]
     public async Task<ActionResult<ApiResponse<SupplierDto>>> Create([FromBody] CreateSupplierRequest req, CancellationToken ct) =>
         StatusCode(201, new ApiResponse<SupplierDto>(await _service.CreateSupplierAsync(req, User.GetUserId(), ct)));
 
     [HttpPatch("{supplierId:long}")]
-    [Authorize(Policy = "PharmacistOnly")]
+    [Authorize(Policy = "AdminOrPharmacist")]
     public async Task<ActionResult<ApiResponse<SupplierDto>>> Update(long supplierId, [FromBody] UpdateSupplierRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<SupplierDto>(await _service.UpdateSupplierAsync(supplierId, req, User.GetUserId(), ct)));
 }
@@ -141,8 +142,9 @@ public sealed class BatchesController : ControllerBase
         Ok(new ApiResponse<BatchDto>(await _service.QuarantineBatchAsync(batchId, req.Reason, User.GetUserId(), ct)));
 
     [HttpPost("{batchId:long}/approve-release")]
-    public async Task<ActionResult<ApiResponse<BatchDto>>> ApproveRelease(long batchId, [FromBody] BatchActionReasonRequest req, CancellationToken ct) =>
-        Ok(new ApiResponse<BatchDto>(await _service.ApproveReleaseAsync(batchId, req.Reason, User.GetUserId(), ct)));
+    public async Task<ActionResult<ApiResponse<BatchDto>>> ApproveRelease(
+        long batchId, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] BatchReleaseRequest? req, CancellationToken ct) =>
+        Ok(new ApiResponse<BatchDto>(await _service.ApproveReleaseAsync(batchId, req?.Reason, User.GetUserId(), ct)));
 
     [HttpPost("{batchId:long}/reject-release")]
     public async Task<ActionResult<ApiResponse<BatchDto>>> RejectRelease(long batchId, [FromBody] BatchActionReasonRequest req, CancellationToken ct) =>

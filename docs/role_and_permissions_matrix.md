@@ -47,11 +47,11 @@ Role permissions apply system-wide; record ownership is not restricted to the cr
 | Create/update/deactivate product catalogue entries | U | C/U/D | — | Admin and Pharmacist can edit existing entries. Pharmacist can create or deactivate entries. |
 | Manage product aliases/barcodes | U | C/U/D | — | Duplicate barcodes/product codes must be rejected. |
 | View batch/lot details and stock movement history | R | R | R | Pharmacist sees the detail needed for sale/dispense; Admin views operational detail only when needed for support/audit. |
-| Create/update supplier records | R | — | C/U/D | Admin can view, Inventory maintains. |
+| Create/update supplier records | C/U | C/U | — | Admin and Pharmacist can add suppliers, edit contact details, and change active status. |
 | Create/update/submit/cancel purchase orders | R | — | C/U/D/X | Admin may view order summaries; Inventory performs purchasing workflow. |
 | Receive a delivery and create batches | R | — | C/X | Receipt, batches, and stock movement are recorded together. |
 | Record stock count or adjustment | R | — | C/X | Inventory records reason; adjustment is audited. |
-| Quarantine/release batch | X/A | — | — | Admin can quarantine or immediately release an eligible batch and resolve existing release requests. Actions require an audit reason. |
+| Quarantine/release batch | X/A | — | — | Admin can quarantine or immediately release an eligible batch and resolve existing release requests. A reason is required for quarantine and rejection and optional for release and approval. |
 | View low-stock, expiry, recall, and inventory reports | R | R | R | Data detail is limited to each role's need. |
 | Create/view customer and patient references | Limited R | C/R/U | — | Pharmacist accesses patient data for prescription workflow. Admin does not see clinical details by default. Confirm whether Inventory needs customer information (default: no). |
 | Create/update prescription and prescription lines | — | C/R/U | — | Pharmacist only. Amendments must preserve history. |
@@ -100,6 +100,6 @@ Role permissions apply system-wide; record ownership is not restricted to the cr
 - Admin manages accounts, role assignments, non-clinical configuration, audit review, and aggregate reports. Admin can read patient names and prescription details in the queue.
 - Pharmacist manages prescription workflows and cashier duties, including sales, payments, receipts, and permitted customer returns/refunds.
 - Inventory maintains catalogue records and manages suppliers, purchase orders, goods receiving, batch inventory, counts/adjustments, quarantine, supplier returns, and inventory reports.
-- Admin can quarantine a batch, release it when its expiry date is in the future or absent, and approve or reject existing release requests. The system records the actor, timestamp, and reason.
+- Admin can quarantine a batch, release it when its expiry date is in the future or absent, and approve or reject existing release requests. The system records the actor, timestamp, and any reason supplied.
 - Permissions are role-based and apply across records; individual record ownership is not used.
 - Report export is not available in the first release. Each role sees only its permitted report details.

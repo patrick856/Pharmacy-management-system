@@ -153,11 +153,88 @@ public sealed class WorkflowAndIntegrityTests
             pharmacist.UserId, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task PrescriptionQueue_AllowsBlankNotesAndSeparatesHistory()
+    {
+        await using var db = CreateInMemoryDb();
+        await DatabaseSeeder.SeedAsync(db, new PasswordService());
+        var pharmacist = await db.UserAccounts.FirstAsync(u => u.Username == "demo.pharmacist");
+        var product = await db.Products.FirstAsync(p => p.ProductCode == "MED-003");
+        var service = new PrescriptionService(db, new AuditService(db));
+        var ct = CancellationToken.None;
+        var request = new CreatePrescriptionRequest(new PatientInput("Queue Test Patient", null), null, null, null,
+            [new CreatePrescriptionLineInput(product.ProductId.ToString(), null, null, "1")]);
+
+        var active = await service.CreateAsync(request, pharmacist.UserId, ct);
+        var dispensed = await service.CreateAsync(request, pharmacist.UserId, ct);
+        var cancelled = await service.CreateAsync(request, pharmacist.UserId, ct);
+        var dispensedId = long.Parse(dispensed.Id);
+        var cancelledId = long.Parse(cancelled.Id);
+        (await db.Prescriptions.SingleAsync(p => p.PrescriptionId == dispensedId, ct)).PrescriptionStatus = PrescriptionStatuses.Dispensed;
+        (await db.Prescriptions.SingleAsync(p => p.PrescriptionId == cancelledId, ct)).PrescriptionStatus = PrescriptionStatuses.Cancelled;
+        await db.SaveChangesAsync(ct);
+
+        Assert.Equal(PrescriptionSources.ManualEntry, active.Source);
+        var line = Assert.Single(active.Lines);
+        Assert.Contains(product.BrandName, line.PrescribedItemText);
+        Assert.Empty(line.DirectionsText);
+
+        var activeQueue = await service.GetQueueAsync("active", "Queue Test Patient", 1, 20, true, ct);
+        var dispensedHistory = await service.GetQueueAsync(PrescriptionStatuses.Dispensed, null, 1, 20, true, ct);
+        var cancelledHistory = await service.GetQueueAsync(PrescriptionStatuses.Cancelled, null, 1, 20, true, ct);
+
+        Assert.Equal(active.Id, Assert.Single(activeQueue.Items).Id);
+        Assert.Equal(dispensed.Id, Assert.Single(dispensedHistory.Items).Id);
+        Assert.Equal(cancelled.Id, Assert.Single(cancelledHistory.Items).Id);
+    }
+
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task QuarantineRelease_AllowsAnyAdminAndBlocksExpiredBatches(bool requested, bool expired)
+    [InlineData(null)]
+    [InlineData("SUPPLIER-LOT")]
+    public async Task ConfirmReceipt_RecordsLotAndAddsReceivedQuantityToStock(string? supplierLot)
+    {
+        await using var db = CreateInMemoryDb();
+        await DatabaseSeeder.SeedAsync(db, new PasswordService());
+        var pharmacist = await db.UserAccounts.FirstAsync(u => u.Username == "demo.pharmacist");
+        var product = await db.Products.FirstAsync(p => p.ProductCode == "MED-001");
+        var supplier = await db.Suppliers.FirstAsync();
+        var purchasing = new PurchasingService(db, new AuditService(db));
+        var ct = CancellationToken.None;
+        var today = CairoClock.TodayInCairo();
+        var productId = product.ProductId.ToString();
+
+        var order = await purchasing.CreatePurchaseOrderAsync(
+            new CreatePurchaseOrderRequest(supplier.SupplierId.ToString(), null, null, null,
+                [new PurchaseOrderLineInput(productId, "3")]), pharmacist.UserId, ct);
+        var orderId = long.Parse(order.Id);
+        await purchasing.SubmitPurchaseOrderAsync(orderId, pharmacist.UserId, ct);
+        var draft = await purchasing.CreateDraftReceiptAsync(orderId, new CreateGoodsReceiptRequest(null), pharmacist.UserId, ct);
+
+        var receipt = await purchasing.ConfirmReceiptAsync(long.Parse(draft.Id),
+            new ConfirmGoodsReceiptRequest([
+                new ConfirmGoodsReceiptLineInput(Assert.Single(order.Lines).Id, productId, supplierLot,
+                    Formatting.Date(today), Formatting.Date(today.AddDays(90)), "2", "11.50", null)
+            ]), pharmacist.UserId, ct);
+
+        Assert.Equal(GoodsReceiptStatuses.Confirmed, receipt.Status);
+        var line = Assert.Single(receipt.Lines);
+        Assert.Equal(supplierLot ?? $"GR-{draft.Id}-1", line.LotNumber);
+        var batchId = long.Parse(line.BatchId);
+        var batch = await db.Batches.SingleAsync(b => b.BatchId == batchId);
+        Assert.Equal(2m, batch.QuantityAvailable);
+        Assert.True(batch.IsEligibleForSale(today));
+        var movement = await db.StockMovements.SingleAsync(m => m.BatchId == batchId);
+        Assert.Equal(StockMovementTypes.Receipt, movement.MovementType);
+        Assert.Equal(2m, movement.QuantityDelta);
+        Assert.Equal(PurchaseOrderStatuses.PartiallyReceived, (await purchasing.GetPurchaseOrderAsync(orderId, ct)).OrderStatus);
+    }
+
+    [Theory]
+    [InlineData(false, false, null)]
+    [InlineData(true, false, "   ")]
+    [InlineData(true, false, "  QA verified  ")]
+    [InlineData(true, true, null)]
+    public async Task QuarantineRelease_AllowsAnyAdminAndBlocksExpiredBatches(bool requested, bool expired, string? reason)
     {
         await using var db = CreateInMemoryDb();
         await DatabaseSeeder.SeedAsync(db, new PasswordService());
@@ -173,18 +250,19 @@ public sealed class WorkflowAndIntegrityTests
         if (expired)
         {
             var error = await Assert.ThrowsAsync<AppException>(() =>
-                invService.ApproveReleaseAsync(quarantined.BatchId, "QA verified (fictional)", admin.UserId, CancellationToken.None));
+                invService.ApproveReleaseAsync(quarantined.BatchId, reason, admin.UserId, CancellationToken.None));
             Assert.Equal(409, error.StatusCode);
             Assert.Equal(BatchStatuses.Quarantined, quarantined.Status);
             Assert.True(quarantined.ReleaseRequested);
             return;
         }
 
-        var released = await invService.ApproveReleaseAsync(quarantined.BatchId, "QA verified (fictional)", admin.UserId, CancellationToken.None);
+        var released = await invService.ApproveReleaseAsync(quarantined.BatchId, reason, admin.UserId, CancellationToken.None);
         Assert.Equal(BatchStatuses.Available, released.Status);
         Assert.False(released.ReleaseRequested);
         Assert.Null(quarantined.ReleaseRequestedBy);
         var action = requested ? "batch.release_approved" : "batch.released";
-        Assert.True(await db.AuditLogs.AnyAsync(log => log.Action == action && log.ActorUserId == admin.UserId));
+        var audit = await db.AuditLogs.SingleAsync(log => log.Action == action && log.ActorUserId == admin.UserId);
+        Assert.Equal(string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(), audit.Reason);
     }
 }

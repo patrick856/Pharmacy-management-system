@@ -116,7 +116,7 @@ public sealed record UpdateSupplierRequest(
     string? Address,
     bool? IsActive);
 
-public sealed record PurchaseOrderLineInput(string ProductId, string QuantityOrdered, string ExpectedUnitCost);
+public sealed record PurchaseOrderLineInput(string ProductId, string QuantityOrdered, string? ExpectedUnitCost = null);
 
 public sealed record CreatePurchaseOrderRequest(
     string SupplierId,
@@ -160,7 +160,7 @@ public sealed record CreateGoodsReceiptRequest(string? SupplierDocumentReference
 public sealed record ConfirmGoodsReceiptLineInput(
     string PurchaseOrderLineId,
     string ProductId,
-    string LotNumber,
+    string? LotNumber,
     string ReceivedDate,
     string? ExpiryDate,
     string QuantityReceived,
@@ -227,6 +227,7 @@ public sealed record CreateStockAdjustmentRequest(
     string Reason);
 
 public sealed record BatchActionReasonRequest(string Reason);
+public sealed record BatchReleaseRequest(string? Reason = null);
 
 public sealed record SupplierReturnLineInput(string BatchId, string QuantityReturned);
 public sealed record CreateSupplierReturnRequest(string SupplierId, string Reason, IReadOnlyList<SupplierReturnLineInput> Lines);
@@ -299,15 +300,15 @@ public sealed record PatientInput(string DisplayName, string? DateOfBirth);
 
 public sealed record CreatePrescriptionLineInput(
     string? ProductId,
-    string PrescribedItemText,
-    string DirectionsText,
+    string? PrescribedItemText,
+    string? DirectionsText,
     string QuantityPrescribed);
 
 public sealed record CreatePrescriptionRequest(
     PatientInput Patient,
     string? PrescriberId,
     string? IssueDate,
-    string Source,
+    string? Source,
     IReadOnlyList<CreatePrescriptionLineInput> Lines);
 
 public sealed record UpdatePrescriptionRequest(

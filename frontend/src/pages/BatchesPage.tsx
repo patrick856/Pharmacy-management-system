@@ -24,6 +24,7 @@ export function BatchesPage() {
   const [movements, setMovements] = useState<StockMovement[] | null>(null);
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
   const [batchModal, setBatchModal] = useState<{ batch: Batch; action: BatchActionKind } | null>(null);
+  const isRelease = batchModal?.action === 'release' || batchModal?.action === 'approve';
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [message, setMessage] = useState<string | null>(null);
@@ -53,7 +54,7 @@ export function BatchesPage() {
     setMessage(null);
     try {
       if (action === 'quarantine') await pharmacyApi.quarantineBatch(batch.id, reason);
-      if (action === 'release' || action === 'approve') await pharmacyApi.approveRelease(batch.id, reason);
+      if (action === 'release' || action === 'approve') await pharmacyApi.approveRelease(batch.id, reason || undefined);
       if (action === 'reject') await pharmacyApi.rejectRelease(batch.id, reason);
       setMessage('Batch status updated and audited.');
       await load();
@@ -236,8 +237,8 @@ export function BatchesPage() {
         subtitle={batchModal ? `${batchModal.batch.productName} · Lot ${batchModal.batch.lotNumber}` : undefined}
         tone={batchModal ? BATCH_MODAL_META[batchModal.action].tone : 'primary'}
         confirmLabel={batchModal ? BATCH_MODAL_META[batchModal.action].confirmLabel : 'Confirm'}
-        label="Audit reason *"
-        placeholder="Enter reason (required for audit history)..."
+        label={isRelease ? 'Audit reason (optional)' : 'Audit reason *'}
+        required={!isRelease}
         multiline
         onCancel={() => setBatchModal(null)}
         onConfirm={(reason) => void submitBatchAction(reason)}

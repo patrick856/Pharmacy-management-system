@@ -11,13 +11,15 @@ import { formatCairoTime, formatEgp } from '../utils/formatters';
 // UI-11: Sales & Returns
 export function SalesPage() {
   const { user } = useAuth();
-  const canManageSales = user?.role === 'Admin' || user?.role === 'Pharmacist';
+  const isAdmin = user?.role === 'Admin';
+  const canManageSales = isAdmin || user?.role === 'Pharmacist';
   const [sales, setSales] = useState<Sale[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [viewingSale, setViewingSale] = useState<Sale | null>(null);
   const [voidingSale, setVoidingSale] = useState<Sale | null>(null);
   const [returnSale, setReturnSale] = useState<Sale | null>(null);
   const [returnLineId, setReturnLineId] = useState('');
@@ -158,16 +160,17 @@ export function SalesPage() {
                       <td style={{ textAlign: 'right' }}><strong>{formatEgp(s.grandTotal)}</strong></td>
                       <td><StatusBadge status={s.saleStatus} /></td>
                       <td>
-                        {canManageSales && (s.saleStatus === 'completed' || s.saleStatus === 'partially_refunded') ? (
-                          <div className="table-actions">
-                            <button type="button" className="btn" onClick={() => { setReturnSale(s); setReturnLineId(s.lines[0]?.id ?? ''); setReturnBatchId(s.lines[0]?.allocations[0]?.batchId ?? ''); setRefundAmount(s.lines[0]?.unitPriceSnapshot ?? '0.00'); }}>Return / Refund</button>
-                            {s.saleStatus === 'completed' && s.returns.length === 0 && (
-                              <button type="button" className="btn btn-danger" onClick={() => setVoidingSale(s)}>Void</button>
-                            )}
-                          </div>
-                        ) : (
-                          <span style={{ color: 'var(--color-text-muted)', fontSize: '0.84rem' }}>—</span>
-                        )}
+                        <div className="table-actions">
+                          {isAdmin && <button type="button" className="btn" onClick={() => setViewingSale(s)}>View Items</button>}
+                          {canManageSales && (s.saleStatus === 'completed' || s.saleStatus === 'partially_refunded') && (
+                            <>
+                              <button type="button" className="btn" onClick={() => { setReturnSale(s); setReturnLineId(s.lines[0]?.id ?? ''); setReturnBatchId(s.lines[0]?.allocations[0]?.batchId ?? ''); setRefundAmount(s.lines[0]?.unitPriceSnapshot ?? '0.00'); }}>Return / Refund</button>
+                              {s.saleStatus === 'completed' && s.returns.length === 0 && (
+                                <button type="button" className="btn btn-danger" onClick={() => setVoidingSale(s)}>Void</button>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -177,6 +180,31 @@ export function SalesPage() {
           )}
         </SectionCard>
       )}
+
+      <Modal
+        open={isAdmin && Boolean(viewingSale)}
+        title={viewingSale ? `Items Sold for Sale #${viewingSale.id}` : 'Items Sold'}
+        onClose={() => setViewingSale(null)}
+        wide
+      >
+        {viewingSale && (viewingSale.lines.length > 0 ? (
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Product</th><th>Quantity Sold</th><th>Unit Price</th><th>Line Total</th></tr></thead>
+              <tbody>
+                {viewingSale.lines.map((line) => (
+                  <tr key={line.id}>
+                    <td>{line.descriptionSnapshot}</td>
+                    <td>{line.quantity}</td>
+                    <td>{formatEgp(line.unitPriceSnapshot)}</td>
+                    <td>{formatEgp(line.lineTotal)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p>No items recorded for this sale.</p>)}
+      </Modal>
 
       <Modal
         open={Boolean(returnSale)}
