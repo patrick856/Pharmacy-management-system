@@ -1,93 +1,221 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { LoadingSkeleton, PageHeader, SectionCard, StatCard } from '../components/PageUI';
+import { SegmentedBar } from '../components/reports/ReportWidgets';
+import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { pharmacyApi } from '../services/pharmacyApi';
-import type { InventoryReport, SalesReport } from '../types/api';
+import pageStyles from '../styles/PageUI.module.css';
+import type { InventoryReport, PrescriptionAggregateQueue, SalesReport } from '../types/api';
 import { formatCairoTime, formatEgp } from '../utils/formatters';
+
+const RX_COLORS: Record<string, string> = {
+  pending_review: '#9a6700',
+  ready: '#1a7f37',
+  partially_dispensed: '#0969da',
+  awaiting_stock: '#d97706',
+  awaiting_clarification: '#b42318',
+  dispensed: '#0f5c4d',
+  cancelled: '#6e7781',
+};
 
 export function DashboardPage() {
   const { user } = useAuth();
   const [invReport, setInvReport] = useState<InventoryReport | null>(null);
   const [salesReport, setSalesReport] = useState<SalesReport | null>(null);
-  const [rxAgg, setRxAgg] = useState<{ totalCount: number; countsByStatus: Record<string, number> } | null>(null);
+  const [rxAgg, setRxAgg] = useState<PrescriptionAggregateQueue | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
     setError(null);
-    pharmacyApi.getInventoryReport().then((r) => setInvReport(r.data)).catch((e) => setError(e.message));
-    if (user.role === 'Admin' || user.role === 'Pharmacist') {
-      pharmacyApi.getSalesReport().then((r) => setSalesReport(r.data)).catch((e) => setError(e.message));
-      pharmacyApi.getPrescriptionWorkQueueReport().then((r) => setRxAgg(r.data)).catch((e) => setError(e.message));
-    }
+    setLoading(true);
+    Promise.allSettled([
+      pharmacyApi.getInventoryReport(),
+      user.role === 'Admin' || user.role === 'Pharmacist' ? pharmacyApi.getSalesReport() : Promise.resolve(null),
+      user.role === 'Admin' || user.role === 'Pharmacist' ? pharmacyApi.getPrescriptionWorkQueueReport() : Promise.resolve(null),
+    ])
+      .then((results) => {
+        if (results[0].status === 'fulfilled') setInvReport(results[0].value.data);
+        else setError(results[0].reason instanceof Error ? results[0].reason.message : 'Could not load inventory summary.');
+
+        if (results[1].status === 'fulfilled' && results[1].value) setSalesReport(results[1].value.data);
+        if (results[2].status === 'fulfilled' && results[2].value) setRxAgg(results[2].value.data);
+      })
+      .finally(() => setLoading(false));
   }, [user]);
 
   if (!user) return null;
 
+  const isPharmacist = user.role === 'Pharmacist';
+  const rxSegments = rxAgg
+    ? Object.entries(rxAgg.countsByStatus ?? {}).map(([status, count]) => ({
+        key: status,
+        label: status.replaceAll('_', ' '),
+        value: count,
+        displayValue: `${count}`,
+        color: RX_COLORS[status] ?? '#0f5c4d',
+      }))
+    : [];
+
   return (
-    <div>
-      <h1>{user.role} Dashboard</h1>
-      <p style={{ color: 'var(--color-text-muted)' }}>
-        Signed in as <strong>{user.fullName}</strong>. All times displayed in Africa/Cairo time; amounts in EGP.
-      </p>
-      {error && <div className="alert alert-error">{error}</div>}
-
-      <div className="grid-cards">
-        {invReport && (
+    <div className={pageStyles.page}>
+      <PageHeader
+        eyebrow={`${user.role} workspace`}
+        title={`${user.role} Dashboard`}
+        subtitle={`Signed in as ${user.fullName}. All timestamps in Africa/Cairo; monetary values in EGP.`}
+        meta={
+          invReport?.generatedAt ? (
+            <>
+              <span className={pageStyles.metaPill}>Last refreshed {formatCairoTime(invReport.generatedAt)}</span>
+              <span className={`${pageStyles.metaPill} ${pageStyles.metaPillStrong}`}>Currency: EGP</span>
+            </>
+          ) : undefined
+        }
+        actions={
           <>
-            <div className="card">
-              <h3>Low Stock Items</h3>
-              <p style={{ fontSize: '1.8rem', fontWeight: 800, margin: '4px 0' }}>{String(invReport.lowStockCount ?? 0)}</p>
-              <Link to="/reports/inventory">View inventory report</Link>
-            </div>
-            <div className="card">
-              <h3>Near-Expiry Batches</h3>
-              <p style={{ fontSize: '1.8rem', fontWeight: 800, margin: '4px 0' }}>{String(invReport.nearExpiryCount ?? 0)}</p>
-              <Link to="/reports/inventory">Inspect batches</Link>
-            </div>
-            <div className="card">
-              <h3>Blocked / Quarantined</h3>
-              <p style={{ fontSize: '1.8rem', fontWeight: 800, margin: '4px 0' }}>{String(invReport.blockedCount ?? 0)}</p>
-              <Link to="/reports/inventory">Review blocked lots</Link>
-            </div>
+            {isPharmacist && (
+              <Link to="/checkout" className="btn btn-primary">
+                Open Checkout (POS)
+              </Link>
+            )}
+            <Link to="/reports" className={isPharmacist ? 'btn' : 'btn btn-primary'}>
+              Operational Reports
+            </Link>
+            {!isPharmacist && (
+              <Link to="/audit-logs" className="btn">
+                Audit Log
+              </Link>
+            )}
           </>
-        )}
+        }
+      />
 
-        {salesReport && (
-          <div className="card">
-            <h3>Net Sales</h3>
-            <p style={{ fontSize: '1.6rem', fontWeight: 800, margin: '4px 0' }}>{formatEgp(String(salesReport.netSales ?? '0.00'))}</p>
-            <div className="row-actions" style={{ marginTop: 8 }}>
-              <Link to="/reports/sales">View sales report</Link>
-              <Link to={user.role === 'Pharmacist' ? '/checkout' : '/sales'}>
-                {user.role === 'Pharmacist' ? 'Open Checkout' : 'View Sales Summary'}
-              </Link>
-            </div>
+      {error && <div className="alert alert-error" role="alert" style={{ marginBottom: 0 }}>{error}</div>}
+
+      {loading && !invReport && !salesReport && !rxAgg ? (
+        <LoadingSkeleton cards={4} />
+      ) : (
+        <>
+          <section className={pageStyles.kpiGrid} aria-label="Operational summary metrics">
+            {invReport && (
+              <>
+                <StatCard
+                  label="Saleable Valuation"
+                  value={formatEgp(invReport.saleableValuation ?? '0.00')}
+                  hint="Eligible non-expired stock"
+                  tone="primary"
+                />
+                <StatCard
+                  label="Low Stock Items"
+                  value={invReport.lowStockCount}
+                  hint={invReport.lowStockCount > 0 ? 'Products below threshold' : 'Stock levels healthy'}
+                  tone={invReport.lowStockCount > 0 ? 'warn' : 'success'}
+                />
+                <StatCard
+                  label="Near-Expiry Batches"
+                  value={invReport.nearExpiryCount}
+                  hint={invReport.nearExpiryCount > 0 ? 'Batches nearing expiry' : 'No upcoming expiries'}
+                  tone={invReport.nearExpiryCount > 0 ? 'warn' : 'success'}
+                />
+                <StatCard
+                  label="Blocked / Quarantined"
+                  value={invReport.blockedCount}
+                  hint={invReport.blockedCount > 0 ? 'Excluded from FEFO & sales' : 'No blocked stock'}
+                  tone={invReport.blockedCount > 0 ? 'danger' : 'success'}
+                />
+              </>
+            )}
+
+            {salesReport && (
+              <StatCard
+                label="Net Sales"
+                value={formatEgp(salesReport.netSales ?? '0.00')}
+                hint={`${salesReport.saleCount} transactions · Refunds ${formatEgp(salesReport.totalRefunds ?? '0.00')}`}
+                tone="success"
+              />
+            )}
+
+            {rxAgg && (
+              <StatCard
+                label="Prescriptions in Queue"
+                value={rxAgg.totalCount}
+                hint={`Pending review: ${rxAgg.countsByStatus['pending_review'] ?? 0}`}
+                tone={(rxAgg.countsByStatus['pending_review'] ?? 0) > 0 ? 'info' : 'neutral'}
+              />
+            )}
+          </section>
+
+          {rxAgg && (
+            <SegmentedBar
+              title="Prescription Queue Distribution"
+              segments={rxSegments}
+              emptyMessage="No prescriptions currently in the system."
+            />
+          )}
+
+          <div className={pageStyles.twoCol}>
+            <SectionCard
+              title={isPharmacist ? 'Counter & Clinical Shortcuts' : 'Governance & Stock Oversight'}
+              actions={
+                <Link to="/products/search" className="btn">
+                  Product Catalogue
+                </Link>
+              }
+            >
+              <div className={pageStyles.subBox}>
+                <strong>{isPharmacist ? 'Daily Pharmacy Workflows' : 'Administrative Controls'}</strong>
+                <div className="row-actions">
+                  {isPharmacist ? (
+                    <>
+                      <Link to="/checkout" className="btn btn-primary">Point of Sale</Link>
+                      <Link to="/prescriptions" className="btn">Prescription Queue</Link>
+                      <Link to="/sales" className="btn">Sales &amp; Returns</Link>
+                      <Link to="/purchase-orders" className="btn">Purchase Orders</Link>
+                    </>
+                  ) : (
+                    <>
+                      <Link to="/batches" className="btn btn-primary">Batches &amp; Movements</Link>
+                      <Link to="/users" className="btn">Users &amp; Roles</Link>
+                      <Link to="/audit-logs" className="btn">Audit Log</Link>
+                      <Link to="/prescriptions" className="btn">Aggregate Rx Queue</Link>
+                    </>
+                  )}
+                </div>
+              </div>
+            </SectionCard>
+
+            <SectionCard
+              title="Report Deep Links"
+              actions={
+                <Link to="/reports" className="btn">
+                  All Reports
+                </Link>
+              }
+            >
+              <div className={pageStyles.subBox}>
+                <div className="row-actions">
+                  <Link to="/reports/inventory" className="btn">Inventory Report</Link>
+                  <Link to="/reports/sales" className="btn">Sales Report</Link>
+                  <Link to="/reports/purchasing" className="btn">Purchasing Report</Link>
+                  <Link to="/reports/prescription-work-queue" className="btn">Rx Queue Report</Link>
+                </div>
+                {rxAgg && Object.keys(rxAgg.countsByStatus).length > 0 && (
+                  <div className="row-actions" style={{ marginTop: 4 }}>
+                    {Object.entries(rxAgg.countsByStatus).map(([status, count]) => (
+                      <span key={status} className={pageStyles.metaPill}>
+                        <StatusBadge status={status} />
+                        <strong>{count}</strong>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </SectionCard>
           </div>
-        )}
-
-        {rxAgg && (
-          <div className="card">
-            <h3>Prescriptions in Queue</h3>
-            <p style={{ fontSize: '1.8rem', fontWeight: 800, margin: '4px 0' }}>{rxAgg.totalCount}</p>
-            <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
-              Pending review: {rxAgg.countsByStatus['pending_review'] ?? 0}
-            </p>
-            <div className="row-actions" style={{ marginTop: 8 }}>
-              <Link to="/reports/prescription-work-queue">View queue report</Link>
-              <Link to="/prescriptions">
-                {user.role === 'Admin' ? 'View aggregate counts' : 'Open prescription queue'}
-              </Link>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {invReport?.generatedAt ? (
-        <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
-          Last refreshed: {formatCairoTime(String(invReport.generatedAt))}
-        </p>
-      ) : null}
+        </>
+      )}
     </div>
   );
 }

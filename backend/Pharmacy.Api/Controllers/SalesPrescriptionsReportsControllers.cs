@@ -56,12 +56,12 @@ public sealed class SalesController : ControllerBase
         Ok(new ApiResponse<SaleDto>(await _service.GetSaleAsync(saleId, ct)));
 
     [HttpPost("{saleId:long}/returns")]
-    [Authorize(Policy = "PharmacistOnly")]
+    [Authorize(Policy = "AdminOrPharmacist")]
     public async Task<ActionResult<ApiResponse<CustomerReturnDto>>> Return(long saleId, [FromBody] CreateCustomerReturnRequest req, CancellationToken ct) =>
         StatusCode(201, new ApiResponse<CustomerReturnDto>(await _service.CreateCustomerReturnAsync(saleId, req, User.GetUserId(), ct)));
 
     [HttpPost("{saleId:long}/void")]
-    [Authorize(Policy = "PharmacistOnly")]
+    [Authorize(Policy = "AdminOrPharmacist")]
     public async Task<ActionResult<ApiResponse<SaleDto>>> Void(long saleId, [FromBody] CancelWithReasonRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<SaleDto>(await _service.VoidSaleAsync(saleId, req.Reason, User.GetUserId(), ct)));
 }

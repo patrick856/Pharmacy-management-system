@@ -334,7 +334,7 @@ Prescription statuses are `pending_review`, `ready`, `partially_dispensed`, `dis
 |---|---|---:|---|---|
 | `customer_return_id` | ID | Yes | PK | Unique customer-return identifier. |
 | `sale_id` | ID | Yes | FK → `sale.sale_id` | Original sale being reversed. |
-| `processed_by` | ID | Yes | FK → `user_account.user_id` | Pharmacist who processed the return. |
+| `processed_by` | ID | Yes | FK → `user_account.user_id` | Admin or Pharmacist who processed the return. |
 | `reason` | TEXT | Yes | — | Return reason. |
 | `return_status` | NVARCHAR(30) | Yes | `completed` or `cancelled` | Return workflow state. |
 | `processed_at` | DATETIME2 | Yes | — | Time return was recorded. |

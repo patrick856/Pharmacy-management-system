@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { ConfirmDialog } from '../components/Modal';
+import { EmptyState, PageHeader, SectionCard, StatCard } from '../components/PageUI';
 import { StatusBadge } from '../components/StatusBadge';
 import { ApiClientError } from '../services/apiClient';
 import { pharmacyApi } from '../services/pharmacyApi';
+import pageStyles from '../styles/PageUI.module.css';
 import type { ProductSummary, Sale } from '../types/api';
 import { createIdempotencyKey, formatCairoTime, formatEgp } from '../utils/formatters';
 
@@ -14,6 +16,7 @@ interface BasketItem {
 export function CheckoutPage() {
   const [searchQ, setSearchQ] = useState('');
   const [results, setResults] = useState<ProductSummary[]>([]);
+  const [searched, setSearched] = useState(false);
   const [basket, setBasket] = useState<BasketItem[]>([]);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card'>('cash');
   const [submitting, setSubmitting] = useState(false);
@@ -27,6 +30,7 @@ export function CheckoutPage() {
     setError(null);
     const res = await pharmacyApi.searchProducts(searchQ.trim(), 'partial', '', true);
     setResults(res.data.items);
+    setSearched(true);
   }
 
   function addToBasket(product: ProductSummary) {
@@ -72,138 +76,190 @@ export function CheckoutPage() {
 
   if (completedSale) {
     return (
-      <div className="card">
-        <div className="row-actions no-print" style={{ justifyContent: 'space-between', marginBottom: 16 }}>
-          <h1>Receipt — Sale #{completedSale.id}</h1>
-          <div className="row-actions">
-            <button type="button" className="btn btn-primary" onClick={() => window.print()}>Print Receipt</button>
-            <button type="button" className="btn" onClick={() => setCompletedSale(null)}>New Sale</button>
+      <div className={pageStyles.page}>
+        <PageHeader
+          eyebrow="Sale Completed"
+          title={`Receipt — Sale #${completedSale.id}`}
+          subtitle={`Processed by ${completedSale.processedByName} · ${formatCairoTime(completedSale.createdAt)}`}
+          meta={
+            <>
+              <span className={`${pageStyles.metaPill} ${pageStyles.metaPillStrong}`}>
+                {completedSale.paymentMethod.toUpperCase()} ({completedSale.paymentStatus})
+              </span>
+              <StatusBadge status={completedSale.saleStatus} />
+            </>
+          }
+          actions={
+            <>
+              <button type="button" className="btn btn-primary" onClick={() => window.print()}>Print Receipt</button>
+              <button type="button" className="btn" onClick={() => setCompletedSale(null)}>New Sale</button>
+            </>
+          }
+        />
+
+        <section className={pageStyles.kpiGrid}>
+          <StatCard label="Subtotal" value={formatEgp(completedSale.subtotal)} tone="neutral" />
+          <StatCard label="Grand Total" value={formatEgp(completedSale.grandTotal)} hint="FEFO batch stock allocated" tone="success" />
+          <StatCard label="Line Items" value={completedSale.lines.length} tone="primary" />
+        </section>
+
+        <SectionCard title="Allocated Line Items" count={completedSale.lines.length}>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Item</th><th style={{ textAlign: 'right' }}>Qty</th><th style={{ textAlign: 'right' }}>Unit Price</th><th style={{ textAlign: 'right' }}>Line Total</th><th>FEFO Batches Allocated</th></tr>
+              </thead>
+              <tbody>
+                {completedSale.lines.map((l) => (
+                  <tr key={l.id}>
+                    <td><strong>{l.descriptionSnapshot}</strong></td>
+                    <td style={{ textAlign: 'right' }}>{l.quantity}</td>
+                    <td style={{ textAlign: 'right' }}>{formatEgp(l.unitPriceSnapshot)}</td>
+                    <td style={{ textAlign: 'right' }}><strong>{formatEgp(l.lineTotal)}</strong></td>
+                    <td>{l.allocations.map((a) => `${a.lotNumber} (exp ${a.expiryDate || 'N/A'}): ${a.quantityAllocated}`).join('; ')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
-        <p>
-          <strong>Processed by:</strong> {completedSale.processedByName}<br />
-          <strong>Date/Time:</strong> {formatCairoTime(completedSale.createdAt)}<br />
-          <strong>Payment:</strong> {completedSale.paymentMethod.toUpperCase()} ({completedSale.paymentStatus})
-        </p>
-        <table>
-          <thead>
-            <tr><th>Item</th><th>Qty</th><th>Unit Price</th><th>Line Total</th><th>FEFO Batches Allocated</th></tr>
-          </thead>
-          <tbody>
-            {completedSale.lines.map((l) => (
-              <tr key={l.id}>
-                <td>{l.descriptionSnapshot}</td>
-                <td>{l.quantity}</td>
-                <td>{formatEgp(l.unitPriceSnapshot)}</td>
-                <td>{formatEgp(l.lineTotal)}</td>
-                <td>{l.allocations.map((a) => `${a.lotNumber} (exp ${a.expiryDate || 'N/A'}): ${a.quantityAllocated}`).join('; ')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <h2 style={{ textAlign: 'right', marginTop: 16 }}>Grand Total: {formatEgp(completedSale.grandTotal)}</h2>
+        </SectionCard>
       </div>
     );
   }
 
   return (
-    <div>
-      <h1>Point of Sale — Checkout</h1>
-      {error && <div className="alert alert-error" role="alert">{error}</div>}
+    <div className={pageStyles.page}>
+      <PageHeader
+        eyebrow="Pharmacist Counter"
+        title="Point of Sale — Checkout"
+        subtitle="Add in-stock items to the basket and commit atomic FEFO sales."
+        meta={
+          <span className={`${pageStyles.metaPill} ${pageStyles.metaPillStrong}`}>
+            Basket Total: {formatEgp(estimatedTotal)}
+          </span>
+        }
+      />
 
-      <form className="card" onSubmit={handleSearch} style={{ marginBottom: 16 }}>
-        <div className="row-actions">
-          <input
-            aria-label="Search product to add"
-            style={{ flex: 1, padding: '8px 10px' }}
-            value={searchQ}
-            onChange={(e) => setSearchQ(e.target.value)}
-            placeholder="Search by product name, generic, or code..."
-          />
-          <button type="submit" className="btn btn-primary">Find Product</button>
-        </div>
-        {results.length > 0 && (
-          <div className="table-wrap" style={{ marginTop: 12 }}>
-            <table>
-              <thead>
-                <tr><th>Product</th><th>Price</th><th>Saleable</th><th>Status</th><th /></tr>
-              </thead>
-              <tbody>
-                {results.map((p) => (
-                  <tr key={p.id}>
-                    <td><strong>{p.brandName}</strong> {[p.strength, p.dosageForm, p.packSize].filter(Boolean).join(' · ')}</td>
-                    <td>{formatEgp(p.salePrice)}</td>
-                    <td>{p.saleableQuantity} {p.unitOfMeasure}</td>
-                    <td><StatusBadge status={p.availability} /></td>
-                    <td>
-                      <button type="button" className="btn" disabled={p.availability !== 'in_stock'} onClick={() => addToBasket(p)}>
-                        Add
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </form>
+      {error && <div className="alert alert-error" role="alert" style={{ marginBottom: 0 }}>{error}</div>}
 
-      <div className="card">
-        <h2>Current Basket</h2>
-        {basket.length === 0 ? (
-          <p style={{ color: 'var(--color-text-muted)' }}>Search and add products to begin a walk-in or counter sale.</p>
-        ) : (
-          <>
-            <table>
-              <thead>
-                <tr><th>Product</th><th>Quantity</th><th>Unit Price</th><th>Estimated Line</th><th /></tr>
-              </thead>
-              <tbody>
-                {basket.map((item) => (
-                  <tr key={item.product.id}>
-                    <td>{[item.product.brandName, item.product.strength, item.product.dosageForm, item.product.packSize].filter(Boolean).join(' · ')}</td>
-                    <td>
-                      <input
-                        aria-label={`Quantity for ${item.product.brandName}`}
-                        type="number"
-                        min="0.001"
-                        step="1"
-                        style={{ width: 90, padding: 6 }}
-                        value={item.quantity}
-                        onChange={(e) =>
-                          setBasket((prev) => prev.map((x) => x.product.id === item.product.id ? { ...x, quantity: e.target.value } : x))
-                        }
-                      />
-                    </td>
-                    <td>{formatEgp(item.product.salePrice)}</td>
-                    <td>{formatEgp(Number(item.product.salePrice) * Number(item.quantity || 0))}</td>
-                    <td>
-                      <button type="button" className="btn" onClick={() => setBasket((prev) => prev.filter((x) => x.product.id !== item.product.id))}>
-                        Remove
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      <div className={pageStyles.splitGrid}>
+        <SectionCard title="Product Lookup" count={results.length}>
+          <form onSubmit={handleSearch} className="row-actions">
+            <input
+              aria-label="Search product to add"
+              style={{ flex: 1 }}
+              value={searchQ}
+              onChange={(e) => setSearchQ(e.target.value)}
+              placeholder="Search by product name, generic, or code..."
+            />
+            <button type="submit" className="btn btn-primary">Find Product</button>
+          </form>
 
-            <div className="row-actions" style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 16 }}>
-              <div>
-                <label htmlFor="paymentMethod" style={{ fontWeight: 600, marginRight: 8 }}>Payment Method (Single Tender):</label>
-                <select id="paymentMethod" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as 'cash' | 'card')}>
-                  <option value="cash">Cash</option>
-                  <option value="card">Card</option>
-                </select>
-              </div>
-              <div>
-                <strong>Estimated Total (backend authoritative, no tax/discount): {formatEgp(estimatedTotal)}</strong>
-              </div>
-              <button type="button" className="btn btn-primary" disabled={submitting} onClick={handleCheckout}>
-                {submitting ? 'Processing...' : 'Complete Atomic Checkout'}
-              </button>
+          {results.length > 0 ? (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Product</th><th style={{ textAlign: 'right' }}>Price</th><th style={{ textAlign: 'right' }}>Saleable</th><th>Status</th><th /></tr>
+                </thead>
+                <tbody>
+                  {results.map((p) => (
+                    <tr key={p.id}>
+                      <td><strong>{p.brandName}</strong> {p.strength} {p.dosageForm}</td>
+                      <td style={{ textAlign: 'right' }}>{formatEgp(p.salePrice)}</td>
+                      <td style={{ textAlign: 'right' }}>{p.saleableQuantity} {p.unitOfMeasure}</td>
+                      <td><StatusBadge status={p.availability} /></td>
+                      <td>
+                        <button type="button" className="btn" disabled={p.availability !== 'in_stock'} onClick={() => addToBasket(p)}>
+                          Add
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </>
-        )}
+          ) : (
+            <EmptyState
+              symbol="⌕"
+              title={searched ? 'No products matched' : 'Search to add products'}
+              body={searched ? 'Try another brand, generic name, or product code.' : 'Use the search bar above to look up active products with saleable stock.'}
+            />
+          )}
+        </SectionCard>
+
+        <SectionCard title="Current Basket" count={basket.length} countTone={basket.length > 0 ? 'ok' : undefined}>
+          {basket.length === 0 ? (
+            <EmptyState
+              symbol="+"
+              title="Basket is empty"
+              body="Search and add products from the left panel to begin a walk-in or counter sale."
+            />
+          ) : (
+            <>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>Product</th><th>Qty</th><th style={{ textAlign: 'right' }}>Est. Line</th><th /></tr>
+                  </thead>
+                  <tbody>
+                    {basket.map((item) => (
+                      <tr key={item.product.id}>
+                        <td>
+                          <strong>{item.product.brandName}</strong> {item.product.strength}
+                          <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                            {formatEgp(item.product.salePrice)} each
+                          </div>
+                        </td>
+                        <td>
+                          <input
+                            aria-label={`Quantity for ${item.product.brandName}`}
+                            type="number"
+                            min="0.001"
+                            step="1"
+                            style={{ width: 82 }}
+                            value={item.quantity}
+                            onChange={(e) =>
+                              setBasket((prev) => prev.map((x) => x.product.id === item.product.id ? { ...x, quantity: e.target.value } : x))
+                            }
+                          />
+                        </td>
+                        <td style={{ textAlign: 'right' }}><strong>{formatEgp(Number(item.product.salePrice) * Number(item.quantity || 0))}</strong></td>
+                        <td>
+                          <button type="button" className="btn" onClick={() => setBasket((prev) => prev.filter((x) => x.product.id !== item.product.id))}>
+                            Remove
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className={pageStyles.subBox}>
+                <div className="inline-fields" style={{ justifyContent: 'space-between' }}>
+                  <label>
+                    Payment Method (Single Tender)
+                    <select id="paymentMethod" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as 'cash' | 'card')}>
+                      <option value="cash">Cash</option>
+                      <option value="card">Card</option>
+                    </select>
+                  </label>
+                  <div style={{ textAlign: 'right' }}>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>
+                      Estimated Total
+                    </div>
+                    <div style={{ fontSize: '1.45rem', fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
+                      {formatEgp(estimatedTotal)}
+                    </div>
+                  </div>
+                </div>
+                <button type="button" className="btn btn-primary" style={{ width: '100%' }} disabled={submitting} onClick={handleCheckout}>
+                  {submitting ? 'Processing...' : 'Complete Atomic Checkout'}
+                </button>
+              </div>
+            </>
+          )}
+        </SectionCard>
       </div>
 
       <ConfirmDialog

@@ -225,8 +225,8 @@ The backend derives the actor from authentication. It validates the batch status
 | `POST /sales/checkout` | Pharmacist | Validate basket, allocate eligible batches by FEFO, record one cash/card payment, and commit a completed sale atomically. |
 | `GET /sales` | Admin, Pharmacist | List permitted sales and summaries. |
 | `GET /sales/{saleId}` | Admin, Pharmacist | Read permitted sale/receipt details. |
-| `POST /sales/{saleId}/returns` | Pharmacist with permission | Create a linked refund/return and record stock disposition. |
-| `POST /sales/{saleId}/void` | Pharmacist with permission | Void an eligible sale with a reason and linked reversal. |
+| `POST /sales/{saleId}/returns` | Admin, Pharmacist | Create a linked refund/return and record stock disposition. |
+| `POST /sales/{saleId}/void` | Admin, Pharmacist | Void a completed sale with no prior returns, with a reason and linked reversal. |
 | `GET /reports/sales` | Admin, Pharmacist | View role-permitted sales summary. |
 
 Checkout request example:

@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { EmptyState, PageHeader, SectionCard, StatCard } from '../components/PageUI';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { pharmacyApi } from '../services/pharmacyApi';
+import pageStyles from '../styles/PageUI.module.css';
 import type { ProductSearchResponse, ProductSummary } from '../types/api';
 import { formatEgp } from '../utils/formatters';
 
@@ -44,23 +46,28 @@ export function ProductSearchPage() {
   }
 
   const displayed = searchResult ? searchResult.items : catalogue;
+  const inStockCount = displayed.filter((p) => p.availability === 'in_stock').length;
 
   return (
-    <div>
-      <div className="row-actions" style={{ justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <h1>Product Search & Catalogue</h1>
-        <div className="row-actions">
-          <button type="button" className="btn" onClick={() => void runAvlDemo()}>
-            Run AVL O(log n) Benchmark
-          </button>
-          {user?.role === 'Pharmacist' && (
-            <Link to="/products/new" className="btn btn-primary">Add Product</Link>
-          )}
-        </div>
-      </div>
+    <div className={pageStyles.page}>
+      <PageHeader
+        eyebrow="Catalogue & AVL Index"
+        title="Product Search & Catalogue"
+        subtitle="Look up active medicines, supplies, and personal care items via AVL exact search, barcode, or partial SQL match."
+        actions={
+          <>
+            <button type="button" className="btn" onClick={() => void runAvlDemo()}>
+              Run AVL O(log n) Benchmark
+            </button>
+            {user?.role === 'Pharmacist' && (
+              <Link to="/products/new" className="btn btn-primary">Add Product</Link>
+            )}
+          </>
+        }
+      />
 
-      <form className="card" onSubmit={handleSearch} style={{ marginBottom: 20 }}>
-        <div className="search-filters">
+      <form className={pageStyles.filterBar} onSubmit={handleSearch}>
+        <div className="search-filters" style={{ width: '100%' }}>
           <div className="field" style={{ marginBottom: 0 }}>
             <label htmlFor="search-q">Search query</label>
             <input
@@ -87,34 +94,63 @@ export function ProductSearchPage() {
               <option value="personal_care">personal_care</option>
             </select>
           </div>
-          <button type="submit" className="btn btn-primary" disabled={loading}>
-            {loading ? 'Searching...' : 'Search'}
-          </button>
+          <div className="row-actions">
+            <button type="submit" className="btn btn-primary" disabled={loading}>
+              {loading ? 'Searching...' : 'Search'}
+            </button>
+            {searchResult && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setSearchResult(null);
+                  setQuery('');
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
         </div>
       </form>
 
-      {error && <div className="alert alert-error">{error}</div>}
+      {error && <div className="alert alert-error" role="alert" style={{ marginBottom: 0 }}>{error}</div>}
 
       {searchResult && searchResult.mode === 'exact' && (
-        <div className="alert alert-info">
-          AVL Exact Search — Comparisons: <strong>{searchResult.avlComparisons}</strong> | Tree Height: <strong>{searchResult.avlTreeHeight}</strong> | Indexed Keys: <strong>{searchResult.avlIndexedKeys}</strong>. Prices and availability are fetched live from SQL Server.
-        </div>
+        <section className={pageStyles.kpiGrid} aria-label="AVL exact search metrics">
+          <StatCard label="Search Mode" value="AVL Exact" hint="O(log n) in-memory index" tone="info" />
+          <StatCard label="AVL Comparisons" value={searchResult.avlComparisons ?? 0} hint="Key comparisons made" tone="primary" />
+          <StatCard label="Tree Height" value={searchResult.avlTreeHeight ?? 0} hint="Balanced AVL depth" tone="success" />
+          <StatCard label="Indexed Keys" value={searchResult.avlIndexedKeys ?? 0} hint="Prices & stock live from SQL" tone="neutral" />
+        </section>
       )}
 
       {searchResult && searchResult.mode === 'partial' && (
-        <div className="alert alert-warning">
+        <div className="alert alert-warning" style={{ marginBottom: 0 }}>
           Showing <strong>partial-text SQL matches</strong> (not an exact AVL match).
         </div>
       )}
 
       {benchmark && (
-        <div className="card" style={{ marginBottom: 20 }}>
-          <h3>AVL Tree Demonstration (Sorted vs. Reverse-Sorted vs. Randomized)</h3>
+        <SectionCard
+          title="AVL Tree Demonstration (Sorted vs. Reverse-Sorted vs. Randomized)"
+          count={benchmark.length}
+          actions={
+            <button type="button" className="btn" onClick={() => setBenchmark(null)}>
+              Hide Benchmark
+            </button>
+          }
+        >
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Input Order</th><th>Dataset Size</th><th>Tree Height</th><th>Balanced?</th><th>Avg Comparisons</th><th>Max Comparisons</th>
+                  <th>Input Order</th>
+                  <th>Dataset Size</th>
+                  <th>Tree Height</th>
+                  <th>Balanced?</th>
+                  <th>Avg Comparisons</th>
+                  <th>Max Comparisons</th>
                 </tr>
               </thead>
               <tbody>
@@ -123,7 +159,7 @@ export function ProductSearchPage() {
                     <td><code>{r.inputOrder}</code></td>
                     <td>{r.datasetSize}</td>
                     <td>{r.treeHeight}</td>
-                    <td>{r.isBalanced ? 'Yes' : 'No'}</td>
+                    <td><StatusBadge status={r.isBalanced ? 'available' : 'expired'} /></td>
                     <td>{r.averageComparisons}</td>
                     <td>{r.maxComparisons}</td>
                   </tr>
@@ -131,23 +167,31 @@ export function ProductSearchPage() {
               </tbody>
             </table>
           </div>
-        </div>
+        </SectionCard>
       )}
 
-      <div className="card">
+      <SectionCard
+        title={searchResult ? 'Search Results' : 'Active Catalogue'}
+        count={displayed.length}
+        countTone={inStockCount > 0 ? 'ok' : undefined}
+      >
         {displayed.length === 0 ? (
-          <p>No matching products found. Try switching to Partial Text mode or adjusting filters.</p>
+          <EmptyState
+            symbol="⌕"
+            title="No matching products found"
+            body="Try switching to Partial Text mode or adjusting the category filter."
+          />
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
                   <th>Code / Barcode</th>
-                  <th>Brand & Generic</th>
+                  <th>Brand &amp; Generic</th>
                   <th>Strength / Form / Pack</th>
                   <th>Category / Class</th>
-                  <th>Price</th>
-                  <th>Saleable Stock</th>
+                  <th style={{ textAlign: 'right' }}>Price</th>
+                  <th style={{ textAlign: 'right' }}>Saleable Stock</th>
                   <th>Status</th>
                   <th>Details</th>
                 </tr>
@@ -159,18 +203,17 @@ export function ProductSearchPage() {
                     <td><strong>{p.brandName}</strong><br /><small>{p.genericName || '—'}</small></td>
                     <td>{[p.strength, p.dosageForm, p.packSize].filter(Boolean).join(' · ') || '—'}</td>
                     <td>{p.category}<br /><small>{p.prescriptionClass}</small></td>
-                    <td>{formatEgp(p.salePrice)}</td>
-                    <td>{p.saleableQuantity} {p.unitOfMeasure}</td>
+                    <td style={{ textAlign: 'right' }}><strong>{formatEgp(p.salePrice)}</strong></td>
+                    <td style={{ textAlign: 'right' }}>{p.saleableQuantity} {p.unitOfMeasure}</td>
                     <td><StatusBadge status={p.availability} /></td>
-                    <td><Link to={`/products/${p.id}`}>View</Link></td>
+                    <td><Link to={`/products/${p.id}`} className="btn">View</Link></td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </SectionCard>
     </div>
   );
 }
-

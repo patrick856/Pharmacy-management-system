@@ -28,9 +28,10 @@ export const pharmacyApi = {
   me: () => apiFetch<CurrentUser>('/auth/me'),
 
   // Products & Search
-  searchProducts: (q: string, mode: 'exact' | 'barcode' | 'partial', category = '', activeOnly = true) => {
+  searchProducts: (q: string, mode: 'exact' | 'barcode' | 'partial', category = '', activeOnly = true, pageSize?: number) => {
     const params = new URLSearchParams({ q, mode, activeOnly: String(activeOnly) });
     if (category) params.set('category', category);
+    if (pageSize !== undefined) params.set('pageSize', String(pageSize));
     return apiFetch<ProductSearchResponse>(`/products/search?${params.toString()}`);
   },
   listProducts: (category = '', page = 1) => {

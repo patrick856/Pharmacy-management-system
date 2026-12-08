@@ -28,9 +28,34 @@ export function LoginPage() {
 
   return (
     <div className="login-shell">
-      <div className="card">
-        <h1>Pharmacy Management System</h1>
-        <p style={{ color: 'var(--color-text-muted)' }}>Sign in with your assigned staff account.</p>
+      <div className="card" style={{ borderTop: '4px solid var(--color-primary)' }}>
+        <div className="row-actions" style={{ marginBottom: 12 }}>
+          <span
+            aria-hidden="true"
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 10,
+              background: 'var(--color-primary)',
+              color: '#fff',
+              display: 'grid',
+              placeItems: 'center',
+              fontWeight: 900,
+              fontSize: '1.3rem',
+            }}
+          >
+            +
+          </span>
+          <div>
+            <div style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-primary)' }}>
+              Staff Operations Portal
+            </div>
+            <h1 style={{ fontSize: '1.65rem', margin: 0 }}>Pharmacy Management System</h1>
+          </div>
+        </div>
+        <p style={{ color: 'var(--color-text-muted)', marginTop: 0 }}>
+          Sign in with your assigned Admin or Pharmacist account.
+        </p>
         {error && <div className="alert alert-error" role="alert">{error}</div>}
         <form onSubmit={handleSubmit}>
           <div className="field">
@@ -48,9 +73,10 @@ export function LoginPage() {
               autoComplete="current-password"
             />
           </div>
-          <div className="row-actions" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-            <label style={{ fontSize: '0.85rem' }}>
-              <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} /> Show password
+          <div className="row-actions" style={{ justifyContent: 'space-between', marginTop: 16 }}>
+            <label style={{ fontSize: '0.88rem', display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+              <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />
+              <span>Show password</span>
             </label>
             <button type="submit" className="btn btn-primary" disabled={submitting}>
               {submitting ? 'Signing in...' : 'Sign in'}
@@ -61,4 +87,3 @@ export function LoginPage() {
     </div>
   );
 }
-

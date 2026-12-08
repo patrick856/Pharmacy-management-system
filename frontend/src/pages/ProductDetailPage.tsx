@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ConfirmDialog } from '../components/Modal';
+import { PageHeader, SectionCard, StatCard } from '../components/PageUI';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 import { pharmacyApi } from '../services/pharmacyApi';
+import pageStyles from '../styles/PageUI.module.css';
 import type { ProductSummary } from '../types/api';
 import { formatEgp } from '../utils/formatters';
 
@@ -96,95 +98,133 @@ export function ProductDetailPage() {
   }
 
   return (
-    <div>
-      <h1>{isNew ? 'New Catalogue Product' : `Product: ${product?.brandName ?? ''}`}</h1>
-      {error && <div className="alert alert-error">{error}</div>}
-      {success && <div className="alert alert-success">{success}</div>}
+    <div className={pageStyles.page}>
+      <PageHeader
+        backTo="/products/search"
+        backLabel="Back to catalogue"
+        eyebrow={isNew ? 'Catalogue Creation' : `Product #${id}`}
+        title={isNew ? 'New Catalogue Product' : `Product: ${product?.brandName ?? ''}`}
+        subtitle="Catalogue metadata is maintained separately from batch stock quantities."
+        meta={
+          product ? (
+            <>
+              <span className={pageStyles.metaPill}>Code: {product.productCode}</span>
+              <StatusBadge status={product.availability} />
+            </>
+          ) : undefined
+        }
+      />
 
-      {product && (
-        <div className="card" style={{ marginBottom: 16 }}>
-          <div className="row-actions" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              <strong>Current Saleable Availability:</strong> {product.saleableQuantity} {product.unitOfMeasure} — {formatEgp(product.salePrice)}
-            </div>
-            <StatusBadge status={product.availability} />
-          </div>
-          <small style={{ color: 'var(--color-text-muted)' }}>
-            Catalogue fields are separate from batch stock. Edit quantities through Goods Receiving or Stock Adjustments.
-          </small>
+      {!canEdit && (
+        <div className="alert alert-info" style={{ marginBottom: 0 }}>
+          <strong>Read-only access:</strong> Admin accounts can inspect catalogue fields and availability; Pharmacist privileges are required to edit products.
         </div>
       )}
 
-      <form className="card" onSubmit={handleSave}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 12 }}>
-          <div className="field">
-            <label htmlFor="productCode">Product Code *</label>
-            <input id="productCode" value={form.productCode} disabled={!canEdit || !isNew} onChange={(e) => setForm({ ...form, productCode: e.target.value })} required />
-            {fieldErrors.productCode && <span className="field-error">{fieldErrors.productCode}</span>}
-          </div>
-          <div className="field">
-            <label htmlFor="barcode">Barcode</label>
-            <input id="barcode" value={form.barcode} disabled={!canEdit} onChange={(e) => setForm({ ...form, barcode: e.target.value })} />
-            {fieldErrors.barcode && <span className="field-error">{fieldErrors.barcode}</span>}
-          </div>
-          <div className="field">
-            <label htmlFor="brandName">Brand Name *</label>
-            <input id="brandName" value={form.brandName} disabled={!canEdit} onChange={(e) => setForm({ ...form, brandName: e.target.value })} required />
-          </div>
-          <div className="field">
-            <label htmlFor="genericName">Generic Name</label>
-            <input id="genericName" value={form.genericName} disabled={!canEdit} onChange={(e) => setForm({ ...form, genericName: e.target.value })} />
-          </div>
-          <div className="field">
-            <label htmlFor="strength">Strength</label>
-            <input id="strength" value={form.strength} disabled={!canEdit} onChange={(e) => setForm({ ...form, strength: e.target.value })} />
-          </div>
-          <div className="field">
-            <label htmlFor="dosageForm">Dosage Form</label>
-            <input id="dosageForm" value={form.dosageForm} disabled={!canEdit} onChange={(e) => setForm({ ...form, dosageForm: e.target.value })} />
-          </div>
-          <div className="field">
-            <label htmlFor="packSize">Pack Size</label>
-            <input id="packSize" value={form.packSize} disabled={!canEdit} onChange={(e) => setForm({ ...form, packSize: e.target.value })} />
-          </div>
-          <div className="field">
-            <label htmlFor="uom">Unit of Measure *</label>
-            <select id="uom" value={form.unitOfMeasure} disabled={!canEdit} onChange={(e) => setForm({ ...form, unitOfMeasure: e.target.value })}>
-              <option value="pack">pack</option><option value="piece">piece</option><option value="mL">mL</option><option value="g">g</option>
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="category">Category *</label>
-            <select id="category" value={form.category} disabled={!canEdit} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-              <option value="medicine">medicine</option><option value="medical_supply">medical_supply</option><option value="personal_care">personal_care</option>
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="rxClass">Prescription Class *</label>
-            <select id="rxClass" value={form.prescriptionClass} disabled={!canEdit} onChange={(e) => setForm({ ...form, prescriptionClass: e.target.value })}>
-              <option value="OTC">OTC</option><option value="prescription_only">prescription_only</option><option value="not_applicable">not_applicable</option>
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="salePrice">Sale Price (EGP) *</label>
-            <input id="salePrice" value={form.salePrice} disabled={!canEdit} onChange={(e) => setForm({ ...form, salePrice: e.target.value })} required />
-            {fieldErrors.salePrice && <span className="field-error">{fieldErrors.salePrice}</span>}
-          </div>
-          <div className="field">
-            <label htmlFor="aliases">Search Aliases (comma-separated)</label>
-            <input id="aliases" value={form.aliases} disabled={!canEdit} onChange={(e) => setForm({ ...form, aliases: e.target.value })} />
-          </div>
-        </div>
+      {error && <div className="alert alert-error" role="alert" style={{ marginBottom: 0 }}>{error}</div>}
+      {success && <div className="alert alert-success" style={{ marginBottom: 0 }}>{success}</div>}
 
-        {canEdit && (
-          <div className="form-actions">
-            <button type="submit" className="btn btn-primary">Save Product</button>
-            {!isNew && product?.isActive && (
-              <button type="button" className="btn btn-danger" onClick={() => setDeactivateOpen(true)}>Deactivate</button>
-            )}
+      {product && (
+        <section className={pageStyles.kpiGrid} aria-label="Product stock and pricing summary">
+          <StatCard
+            label="Saleable Stock"
+            value={`${product.saleableQuantity} ${product.unitOfMeasure}`}
+            hint="Available across eligible batches"
+            tone={Number(product.saleableQuantity) > 0 ? 'primary' : 'danger'}
+          />
+          <StatCard
+            label="Unit Sale Price"
+            value={formatEgp(product.salePrice)}
+            hint={`Currency: ${product.currencyCode}`}
+            tone="success"
+          />
+          <StatCard
+            label="Category"
+            value={product.category.replaceAll('_', ' ')}
+            hint={`Class: ${product.prescriptionClass.replaceAll('_', ' ')}`}
+            tone="info"
+          />
+          <StatCard
+            label="Catalogue State"
+            value={product.isActive ? 'Active' : 'Inactive'}
+            hint="Edit quantities via receiving or adjustments"
+            tone={product.isActive ? 'success' : 'neutral'}
+          />
+        </section>
+      )}
+
+      <SectionCard title={isNew ? 'Product Definition' : 'Catalogue Details'}>
+        <form onSubmit={handleSave}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 14 }}>
+            <div className="field">
+              <label htmlFor="productCode">Product Code *</label>
+              <input id="productCode" value={form.productCode} disabled={!canEdit || !isNew} onChange={(e) => setForm({ ...form, productCode: e.target.value })} required />
+              {fieldErrors.productCode && <span className="field-error">{fieldErrors.productCode}</span>}
+            </div>
+            <div className="field">
+              <label htmlFor="barcode">Barcode</label>
+              <input id="barcode" value={form.barcode} disabled={!canEdit} onChange={(e) => setForm({ ...form, barcode: e.target.value })} />
+              {fieldErrors.barcode && <span className="field-error">{fieldErrors.barcode}</span>}
+            </div>
+            <div className="field">
+              <label htmlFor="brandName">Brand Name *</label>
+              <input id="brandName" value={form.brandName} disabled={!canEdit} onChange={(e) => setForm({ ...form, brandName: e.target.value })} required />
+            </div>
+            <div className="field">
+              <label htmlFor="genericName">Generic Name</label>
+              <input id="genericName" value={form.genericName} disabled={!canEdit} onChange={(e) => setForm({ ...form, genericName: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="strength">Strength</label>
+              <input id="strength" value={form.strength} disabled={!canEdit} onChange={(e) => setForm({ ...form, strength: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="dosageForm">Dosage Form</label>
+              <input id="dosageForm" value={form.dosageForm} disabled={!canEdit} onChange={(e) => setForm({ ...form, dosageForm: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="packSize">Pack Size</label>
+              <input id="packSize" value={form.packSize} disabled={!canEdit} onChange={(e) => setForm({ ...form, packSize: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="uom">Unit of Measure *</label>
+              <select id="uom" value={form.unitOfMeasure} disabled={!canEdit} onChange={(e) => setForm({ ...form, unitOfMeasure: e.target.value })}>
+                <option value="pack">pack</option><option value="piece">piece</option><option value="mL">mL</option><option value="g">g</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="category">Category *</label>
+              <select id="category" value={form.category} disabled={!canEdit} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+                <option value="medicine">medicine</option><option value="medical_supply">medical_supply</option><option value="personal_care">personal_care</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="rxClass">Prescription Class *</label>
+              <select id="rxClass" value={form.prescriptionClass} disabled={!canEdit} onChange={(e) => setForm({ ...form, prescriptionClass: e.target.value })}>
+                <option value="OTC">OTC</option><option value="prescription_only">prescription_only</option><option value="not_applicable">not_applicable</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="salePrice">Sale Price (EGP) *</label>
+              <input id="salePrice" value={form.salePrice} disabled={!canEdit} onChange={(e) => setForm({ ...form, salePrice: e.target.value })} required />
+              {fieldErrors.salePrice && <span className="field-error">{fieldErrors.salePrice}</span>}
+            </div>
+            <div className="field">
+              <label htmlFor="aliases">Search Aliases (comma-separated)</label>
+              <input id="aliases" value={form.aliases} disabled={!canEdit} onChange={(e) => setForm({ ...form, aliases: e.target.value })} />
+            </div>
           </div>
-        )}
-      </form>
+
+          {canEdit && (
+            <div className="form-actions">
+              <button type="submit" className="btn btn-primary">Save Product</button>
+              {!isNew && product?.isActive && (
+                <button type="button" className="btn btn-danger" onClick={() => setDeactivateOpen(true)}>Deactivate</button>
+              )}
+            </div>
+          )}
+        </form>
+      </SectionCard>
 
       <ConfirmDialog
         open={deactivateOpen}
@@ -203,4 +243,3 @@ export function ProductDetailPage() {
     </div>
   );
 }
-

@@ -184,7 +184,7 @@ public sealed class SalesService
         return MapSale(sale);
     }
 
-    public async Task<CustomerReturnDto> CreateCustomerReturnAsync(long saleId, CreateCustomerReturnRequest req, long pharmacistUserId, CancellationToken ct)
+    public async Task<CustomerReturnDto> CreateCustomerReturnAsync(long saleId, CreateCustomerReturnRequest req, long actorUserId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(req.Reason))
             throw AppException.Validation("reason", "Return reason is required.");
@@ -208,7 +208,7 @@ public sealed class SalesService
             var ret = new CustomerReturn
             {
                 SaleId = sale.SaleId,
-                ProcessedBy = pharmacistUserId,
+                ProcessedBy = actorUserId,
                 Reason = req.Reason.Trim(),
                 ReturnStatus = ReturnStatuses.Completed,
                 ProcessedAt = now
@@ -276,7 +276,7 @@ public sealed class SalesService
                     var movement = new StockMovement
                     {
                         BatchId = batch.BatchId,
-                        UserId = pharmacistUserId,
+                        UserId = actorUserId,
                         MovementType = StockMovementTypes.CustomerReturn,
                         QuantityDelta = qty,
                         Reason = $"{input.StockDisposition}: {req.Reason.Trim()}",
@@ -308,7 +308,7 @@ public sealed class SalesService
             if (fullyReturned) sale.Payment.PaymentStatus = PaymentStatuses.Reversed;
 
             await _db.SaveChangesAsync(ct);
-            await _audit.RecordAsync(pharmacistUserId, "sale.refunded", "sale", sale.SaleId.ToString(), req.Reason.Trim(), ct: ct);
+            await _audit.RecordAsync(actorUserId, "sale.refunded", "sale", sale.SaleId.ToString(), req.Reason.Trim(), ct: ct);
             await tx.CommitAsync(ct);
 
             return MapReturn(ret);
@@ -320,7 +320,7 @@ public sealed class SalesService
         }
     }
 
-    public async Task<SaleDto> VoidSaleAsync(long saleId, string reason, long pharmacistUserId, CancellationToken ct)
+    public async Task<SaleDto> VoidSaleAsync(long saleId, string reason, long actorUserId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(reason))
             throw AppException.Validation("reason", "Void reason is required.");
@@ -351,7 +351,7 @@ public sealed class SalesService
                     _db.StockMovements.Add(new StockMovement
                     {
                         BatchId = alloc.BatchId,
-                        UserId = pharmacistUserId,
+                        UserId = actorUserId,
                         MovementType = StockMovementTypes.CustomerReturn,
                         QuantityDelta = alloc.QuantityAllocated,
                         Reason = $"Void sale #{sale.SaleId}: {reason.Trim()}",
@@ -363,7 +363,7 @@ public sealed class SalesService
             }
 
             await _db.SaveChangesAsync(ct);
-            await _audit.RecordAsync(pharmacistUserId, "sale.voided", "sale", sale.SaleId.ToString(), reason.Trim(), ct: ct);
+            await _audit.RecordAsync(actorUserId, "sale.voided", "sale", sale.SaleId.ToString(), reason.Trim(), ct: ct);
             await tx.CommitAsync(ct);
             return await GetSaleAsync(saleId, ct);
         }

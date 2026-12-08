@@ -83,7 +83,7 @@ The detailed action matrix will be documented separately. The backend must enfor
 | FR-042 | M | The system shall record exactly one cash or card payment method per sale and shall calculate the total on the backend. |
 | FR-043 | M | Checkout shall directly commit the sale, one payment, FEFO batch allocation(s), and stock movement(s) atomically after rechecking saleable stock. If any required step fails, the transaction shall not be partially committed. |
 | FR-044 | M | The system shall provide a receipt view or printable receipt and record receipt reprints where required by the team’s audit policy. |
-| FR-045 | M | A Pharmacist with permission shall be able to void or refund a sale by linking the action to the original transaction and recording a reason. |
+| FR-045 | M | An Admin or Pharmacist shall be able to void or refund an eligible sale by linking the action to the original transaction and recording a reason. |
 | FR-046 | M | Returned goods shall not automatically become saleable stock; a permitted stock disposition shall be explicitly recorded. |
 
 ### 3.6 Prescription intake and dispensing

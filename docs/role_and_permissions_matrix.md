@@ -60,8 +60,8 @@ Role permissions apply system-wide; record ownership is not restricted to the cr
 | View prescription queue/status | Limited aggregate | R | — | Admin may see non-identifying operational counts only; no directions or patient notes by default. |
 | Create sale and sale lines | R (summary) | C/X | — | Pharmacist performs cashier duties. |
 | Record payment and issue/reprint receipt | R (summary) | C/X | — | Payment details are limited; do not store full payment-card credentials. |
-| Void/refund sale | R (summary) | X/A | — | Pharmacist with permission; reason and original sale link required. |
-| Record customer-return disposition | R (summary) | X | — | Pharmacist records disposition; non-saleable stock must not return to available inventory. |
+| Void/refund sale | X/A | X/A | - | Admin or Pharmacist records a reason and links the action to the original sale. |
+| Record customer-return disposition | X | X | - | Admin or Pharmacist records disposition; only eligible stock may return to available inventory. |
 | Record supplier return | R (summary) | — | X | Inventory links it to supplier/receipt and stock movements. |
 | View sales/payment/refund reports | R | R (operational) | — | Admin sees system-wide summaries; Pharmacist sees sales needed for cashier duties. |
 | View system-wide aggregate dashboard | R | — | — | Avoid patient-identifying content. |
@@ -93,6 +93,7 @@ Role permissions apply system-wide; record ownership is not restricted to the cr
 | PERM-06 | Admin opens the prescription work-queue report | Only aggregate, non-identifying counts are returned; patient-specific details are unavailable. |
 | PERM-07 | Unauthorized user calls a protected endpoint directly | Backend denies the request even if the user bypasses the UI. |
 | PERM-08 | User performs an allowed stock adjustment | Movement records user, timestamp, reason, batch, and quantity change. |
+| PERM-09 | Admin opens Sales & Returns | Eligible sales offer Return / Refund and Void. Partially refunded sales offer Return / Refund. |
 
 ## 7. Authorization rules
 
