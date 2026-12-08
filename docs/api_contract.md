@@ -104,9 +104,9 @@ Do not commit real credentials. The demo account passwords belong only in the lo
 | `GET /products/search` | Admin, Pharmacist, Inventory | Search products and return current details and saleable availability. |
 | `GET /products` | Admin, Pharmacist, Inventory | List/filter catalogue records. |
 | `GET /products/{productId}` | Admin, Pharmacist, Inventory | Read a product and permitted stock summary. |
-| `POST /products` | Inventory | Create a catalogue product. |
-| `PATCH /products/{productId}` | Inventory | Update permitted product fields. |
-| `POST /products/{productId}/deactivate` | Inventory | Deactivate without deleting history. |
+| `POST /products` | Pharmacist | Create a catalogue product. |
+| `PATCH /products/{productId}` | Admin, Pharmacist | Update permitted product fields. |
+| `POST /products/{productId}/deactivate` | Pharmacist | Deactivate without deleting history. |
 
 Search query parameters: `q` (required), `mode` (`exact`, `barcode`, or `partial`), optional `category`, `activeOnly`, `page`, and `pageSize`. The backend normalizes keys. Exact normalized product-name and alias search uses the backend AVL tree and runs in O(log n). Barcode search uses the SQL Server unique index; partial-text/category search uses SQL queries. Search always obtains current price and availability from persisted data.
 
@@ -202,8 +202,7 @@ Confirming receipt requires an `Idempotency-Key` header. Repeating the same key 
 | `GET /batches/{batchId}/movements` | Admin, Pharmacist, Inventory | View allowed stock movement history. |
 | `POST /stock-adjustments` | Inventory | Record a count correction, damage, or wastage with reason. |
 | `POST /batches/{batchId}/quarantine` | Inventory | Quarantine a batch and exclude it from saleable availability. |
-| `POST /batches/{batchId}/release-request` | Inventory | Request release from quarantine with reason. |
-| `POST /batches/{batchId}/approve-release` | Admin | Approve a pending release request with reason. |
+| `POST /batches/{batchId}/approve-release` | Admin | Release a non-expired quarantined batch immediately or approve an existing release request, with an audit reason. |
 | `POST /supplier-returns` | Inventory | Record supplier return and decrease eligible batch stock. |
 
 Adjustment example:
@@ -358,5 +357,5 @@ Reports accept agreed filters such as `from`, `to`, `status`, `productId`, and p
 - Use JSON `camelCase`, string IDs, EGP amounts as decimal strings with two places, quantity strings with up to three decimals, dates as `YYYY-MM-DD`, and ISO 8601 UTC timestamps.
 - Checkout directly creates a completed sale and one `cash` or `card` payment. Tax, discounts, split tender, and report export are excluded.
 - FEFO allocation is performed by the backend. Clients do not choose batches for sales or dispenses. The server returns batch allocation details after success.
-- Quarantine release requires an Inventory request and Admin approval; both require reasons and audit events.
+- Any Admin can release a non-expired quarantined batch with an audited reason and resolve existing release requests.
 - Canonical statuses match the Data Dictionary and Use Cases documents exactly. Protected requests are validated and authorized by the backend.

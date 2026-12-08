@@ -16,25 +16,41 @@ export class ApiClientError extends Error {
 }
 
 let cachedCsrfToken: string | null = null;
+let sessionVersion = 0;
+const sessionExpiryListeners = new Set<() => void>();
+
+export function onSessionExpired(listener: () => void) {
+  sessionExpiryListeners.add(listener);
+  return () => {
+    sessionExpiryListeners.delete(listener);
+  };
+}
+
+function resetSession() {
+  sessionVersion += 1;
+  cachedCsrfToken = null;
+}
 
 async function ensureCsrfToken(): Promise<string | null> {
   if (cachedCsrfToken) return cachedCsrfToken;
+  const requestSession = sessionVersion;
   try {
     const res = await fetch(`${apiBase}/auth/antiforgery`, { credentials: 'include' });
     if (res.ok) {
       const body = (await res.json()) as ApiResponse<{ token: string }>;
-      cachedCsrfToken = body.data.token;
+      if (requestSession === sessionVersion) cachedCsrfToken = body.data.token;
     }
   } catch {
     // Non-blocking fallback
   }
-  return cachedCsrfToken;
+  return requestSession === sessionVersion ? cachedCsrfToken : null;
 }
 
 export async function apiFetch<T>(
   path: string,
   options: RequestInit & { idempotencyKey?: string } = {}
 ): Promise<ApiResponse<T>> {
+  const requestSession = sessionVersion;
   const method = (options.method || 'GET').toUpperCase();
   const headers = new Headers(options.headers);
   if (options.body && !headers.has('Content-Type')) {
@@ -56,7 +72,11 @@ export async function apiFetch<T>(
   });
 
   if (res.ok && method === 'POST' && (path === '/auth/login' || path === '/auth/logout')) {
-    cachedCsrfToken = null;
+    resetSession();
+  } else if (res.status === 401 && path !== '/auth/login' && requestSession === sessionVersion) {
+    // An older request may finish after the user has already signed in again.
+    resetSession();
+    sessionExpiryListeners.forEach((listener) => listener());
   }
 
   if (res.status === 204) {

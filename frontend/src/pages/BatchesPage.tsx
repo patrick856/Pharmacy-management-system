@@ -5,13 +5,14 @@ import { StatusBadge } from '../components/StatusBadge';
 import { pharmacyApi } from '../services/pharmacyApi';
 import pageStyles from '../styles/PageUI.module.css';
 import type { Batch, StockMovement } from '../types/api';
+import { canReleaseQuarantinedBatch } from '../utils/batches';
 import { formatCairoTime } from '../utils/formatters';
 
-type BatchActionKind = 'quarantine' | 'request' | 'approve' | 'reject';
+type BatchActionKind = 'quarantine' | 'release' | 'approve' | 'reject';
 
 const BATCH_MODAL_META: Record<BatchActionKind, { title: string; confirmLabel: string; tone: 'primary' | 'danger' }> = {
   quarantine: { title: 'Quarantine Batch', confirmLabel: 'Quarantine Batch', tone: 'danger' },
-  request: { title: 'Request Batch Release', confirmLabel: 'Submit Release Request', tone: 'primary' },
+  release: { title: 'Release Batch', confirmLabel: 'Release Batch', tone: 'primary' },
   approve: { title: 'Approve Batch Release', confirmLabel: 'Approve Release', tone: 'primary' },
   reject: { title: 'Reject Batch Release', confirmLabel: 'Reject Release', tone: 'danger' },
 };
@@ -52,8 +53,7 @@ export function BatchesPage() {
     setMessage(null);
     try {
       if (action === 'quarantine') await pharmacyApi.quarantineBatch(batch.id, reason);
-      if (action === 'request') await pharmacyApi.requestRelease(batch.id, reason);
-      if (action === 'approve') await pharmacyApi.approveRelease(batch.id, reason);
+      if (action === 'release' || action === 'approve') await pharmacyApi.approveRelease(batch.id, reason);
       if (action === 'reject') await pharmacyApi.rejectRelease(batch.id, reason);
       setMessage('Batch status updated and audited.');
       await load();
@@ -174,14 +174,13 @@ export function BatchesPage() {
                           {b.status === 'available' && (
                             <button type="button" className="btn btn-danger" onClick={() => setBatchModal({ batch: b, action: 'quarantine' })}>Quarantine</button>
                           )}
-                          {b.status === 'quarantined' && !b.releaseRequested && (
-                            <button type="button" className="btn" onClick={() => setBatchModal({ batch: b, action: 'request' })}>Request Release</button>
+                          {canReleaseQuarantinedBatch(b) && (
+                            <button type="button" className="btn btn-primary" onClick={() => setBatchModal({ batch: b, action: b.releaseRequested ? 'approve' : 'release' })}>
+                              {b.releaseRequested ? 'Approve Release' : 'Release Batch'}
+                            </button>
                           )}
                           {b.status === 'quarantined' && b.releaseRequested && (
-                            <>
-                              <button type="button" className="btn btn-primary" onClick={() => setBatchModal({ batch: b, action: 'approve' })}>Approve Release</button>
-                              <button type="button" className="btn btn-danger" onClick={() => setBatchModal({ batch: b, action: 'reject' })}>Reject</button>
-                            </>
+                            <button type="button" className="btn btn-danger" onClick={() => setBatchModal({ batch: b, action: 'reject' })}>Reject</button>
                           )}
                         </div>
                       </td>

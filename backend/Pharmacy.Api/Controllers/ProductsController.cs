@@ -78,7 +78,7 @@ public sealed class ProductsController : ControllerBase
     }
 
     [HttpPatch("{productId:long}")]
-    [Authorize(Policy = "PharmacistOnly")]
+    [Authorize(Policy = "AdminOrPharmacist")]
     public async Task<ActionResult<ApiResponse<ProductSummaryDto>>> Update(long productId, [FromBody] UpdateProductRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<ProductSummaryDto>(await _service.UpdateAsync(productId, req, User.GetUserId(), ct)));
 

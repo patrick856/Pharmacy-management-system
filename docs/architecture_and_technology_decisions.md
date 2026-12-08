@@ -90,7 +90,7 @@ Use the latest security patch within each selected release line and commit front
 - **Pharmacist:** searches the catalogue, handles prescription review and dispensing, performs cashier duties, and processes customer refunds/returns.
 - **Inventory:** maintains the product catalogue, suppliers, purchase orders, goods receiving, batches, stock counts/adjustments, quarantine, supplier returns, and inventory reports.
 - Permissions are role-based. There is no per-user record ownership rule.
-- Inventory can quarantine a batch. Release requires an Inventory release request and Admin approval, with actor, timestamp, and reason recorded.
+- Admin can quarantine a batch and release it immediately if it has not expired. The system records the actor, timestamp, and reason.
 - Eligible stock is allocated automatically by FEFO (earliest expiry first). Users may not select a blocked batch or override FEFO in the first release.
 - Both customer returns and supplier returns are included. Returned customer items enter quarantine unless explicitly recorded as eligible for restock under the configured workflow.
 - Partial receiving and partial dispensing are supported.

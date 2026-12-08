@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import styles from '../../pages/Reports.module.css';
+import pageStyles from '../../styles/PageUI.module.css';
 import { formatCairoTime } from '../../utils/formatters';
 
 export type KpiTone = 'primary' | 'success' | 'warn' | 'danger' | 'info' | 'neutral';
@@ -63,18 +64,20 @@ export function ReportHeader({
 }
 
 export function KpiCard({
+  id,
   label,
   value,
   hint,
   tone = 'primary',
 }: {
+  id?: string;
   label: string;
   value: string | number;
   hint?: string;
   tone?: KpiTone;
 }) {
   return (
-    <div className={`${styles.kpiCard} ${TONE_CLASS[tone]}`}>
+    <div id={id} className={`${styles.kpiCard} ${TONE_CLASS[tone]}`}>
       <span className={styles.kpiLabel}>{label}</span>
       <span className={styles.kpiValue}>{value}</span>
       {hint && <span className={styles.kpiHint}>{hint}</span>}
@@ -88,6 +91,7 @@ export interface SegmentItem {
   value: number;
   displayValue: string;
   color: string;
+  to?: string;
 }
 
 export function SegmentedBar({
@@ -127,14 +131,17 @@ export function SegmentedBar({
           <div className={styles.legendList}>
             {segments.map((seg) => {
               const pct = (Math.max(0, seg.value) / total) * 100;
-              return (
-                <div key={seg.key} className={styles.legendItem}>
-                  <span className={styles.legendSwatch} style={{ backgroundColor: seg.color }} aria-hidden="true" />
-                  <span>{seg.label}:</span>
-                  <span className={styles.legendValue}>{seg.displayValue}</span>
-                  <span className={styles.tableSub}>({pct.toFixed(0)}%)</span>
-                </div>
+                const content = (
+                  <>
+                    <span className={styles.legendSwatch} style={{ backgroundColor: seg.color }} aria-hidden="true" />
+                    <span>{seg.label}:</span>
+                    <span className={styles.legendValue}>{seg.displayValue}</span>
+                    <span className={styles.tableSub}>({pct.toFixed(0)}%)</span>
+                  </>
               );
+                return seg.to
+                  ? <Link key={seg.key} to={seg.to} className={`${styles.legendItem} ${pageStyles.metricLink}`}>{content}</Link>
+                  : <div key={seg.key} className={styles.legendItem}>{content}</div>;
             })}
           </div>
         </>

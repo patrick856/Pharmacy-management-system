@@ -33,8 +33,8 @@ export function DashboardPage() {
     setLoading(true);
     Promise.allSettled([
       pharmacyApi.getInventoryReport(),
-      user.role === 'Admin' || user.role === 'Pharmacist' ? pharmacyApi.getSalesReport() : Promise.resolve(null),
-      user.role === 'Admin' || user.role === 'Pharmacist' ? pharmacyApi.getPrescriptionWorkQueueReport() : Promise.resolve(null),
+      user.role === 'Admin' ? pharmacyApi.getSalesReport() : Promise.resolve(null),
+      user.role === 'Pharmacist' ? pharmacyApi.getPrescriptionWorkQueueReport() : Promise.resolve(null),
     ])
       .then((results) => {
         if (results[0].status === 'fulfilled') setInvReport(results[0].value.data);
@@ -48,6 +48,7 @@ export function DashboardPage() {
 
   if (!user) return null;
 
+  const isAdmin = user.role === 'Admin';
   const isPharmacist = user.role === 'Pharmacist';
   const rxSegments = rxAgg
     ? Object.entries(rxAgg.countsByStatus ?? {}).map(([status, count]) => ({
@@ -56,6 +57,7 @@ export function DashboardPage() {
         value: count,
         displayValue: `${count}`,
         color: RX_COLORS[status] ?? '#0f5c4d',
+        to: `/reports/prescription-work-queue#rx-status-${status}`,
       }))
     : [];
 
@@ -64,12 +66,12 @@ export function DashboardPage() {
       <PageHeader
         eyebrow={`${user.role} workspace`}
         title={`${user.role} Dashboard`}
-        subtitle={`Signed in as ${user.fullName}. All timestamps in Africa/Cairo; monetary values in EGP.`}
+        subtitle={`Signed in as ${user.fullName}. All timestamps in Africa/Cairo.`}
         meta={
           invReport?.generatedAt ? (
             <>
               <span className={pageStyles.metaPill}>Last refreshed {formatCairoTime(invReport.generatedAt)}</span>
-              <span className={`${pageStyles.metaPill} ${pageStyles.metaPillStrong}`}>Currency: EGP</span>
+              {isAdmin && <span className={`${pageStyles.metaPill} ${pageStyles.metaPillStrong}`}>Currency: EGP</span>}
             </>
           ) : undefined
         }
@@ -101,26 +103,32 @@ export function DashboardPage() {
           <section className={pageStyles.kpiGrid} aria-label="Operational summary metrics">
             {invReport && (
               <>
-                <StatCard
-                  label="Saleable Valuation"
-                  value={formatEgp(invReport.saleableValuation ?? '0.00')}
-                  hint="Eligible non-expired stock"
-                  tone="primary"
-                />
+                {isAdmin && (
+                  <StatCard
+                    label="Saleable Valuation"
+                    to="/reports/inventory#saleable-valuation"
+                    value={formatEgp(invReport.saleableValuation ?? '0.00')}
+                    hint="Eligible non-expired stock"
+                    tone="primary"
+                  />
+                )}
                 <StatCard
                   label="Low Stock Items"
+                  to="/reports/inventory?section=low-stock"
                   value={invReport.lowStockCount}
                   hint={invReport.lowStockCount > 0 ? 'Products below threshold' : 'Stock levels healthy'}
                   tone={invReport.lowStockCount > 0 ? 'warn' : 'success'}
                 />
                 <StatCard
                   label="Near-Expiry Batches"
+                  to="/reports/inventory?section=near-expiry"
                   value={invReport.nearExpiryCount}
                   hint={invReport.nearExpiryCount > 0 ? 'Batches nearing expiry' : 'No upcoming expiries'}
                   tone={invReport.nearExpiryCount > 0 ? 'warn' : 'success'}
                 />
                 <StatCard
                   label="Blocked / Quarantined"
+                  to="/reports/inventory?section=blocked"
                   value={invReport.blockedCount}
                   hint={invReport.blockedCount > 0 ? 'Excluded from FEFO & sales' : 'No blocked stock'}
                   tone={invReport.blockedCount > 0 ? 'danger' : 'success'}
@@ -128,18 +136,20 @@ export function DashboardPage() {
               </>
             )}
 
-            {salesReport && (
+            {isAdmin && salesReport && (
               <StatCard
                 label="Net Sales"
+                to="/reports/sales#net-sales"
                 value={formatEgp(salesReport.netSales ?? '0.00')}
                 hint={`${salesReport.saleCount} transactions · Refunds ${formatEgp(salesReport.totalRefunds ?? '0.00')}`}
                 tone="success"
               />
             )}
 
-            {rxAgg && (
+            {isPharmacist && rxAgg && (
               <StatCard
                 label="Prescriptions in Queue"
+                to="/reports/prescription-work-queue#rx-status-table-heading"
                 value={rxAgg.totalCount}
                 hint={`Pending review: ${rxAgg.countsByStatus['pending_review'] ?? 0}`}
                 tone={(rxAgg.countsByStatus['pending_review'] ?? 0) > 0 ? 'info' : 'neutral'}
@@ -147,7 +157,7 @@ export function DashboardPage() {
             )}
           </section>
 
-          {rxAgg && (
+          {isPharmacist && rxAgg && (
             <SegmentedBar
               title="Prescription Queue Distribution"
               segments={rxSegments}
@@ -179,7 +189,7 @@ export function DashboardPage() {
                       <Link to="/batches" className="btn btn-primary">Batches &amp; Movements</Link>
                       <Link to="/users" className="btn">Users &amp; Roles</Link>
                       <Link to="/audit-logs" className="btn">Audit Log</Link>
-                      <Link to="/prescriptions" className="btn">Aggregate Rx Queue</Link>
+                      <Link to="/prescriptions" className="btn">Prescription Queue</Link>
                     </>
                   )}
                 </div>
@@ -201,13 +211,13 @@ export function DashboardPage() {
                   <Link to="/reports/purchasing" className="btn">Purchasing Report</Link>
                   <Link to="/reports/prescription-work-queue" className="btn">Rx Queue Report</Link>
                 </div>
-                {rxAgg && Object.keys(rxAgg.countsByStatus).length > 0 && (
+                {isPharmacist && rxSegments.length > 0 && (
                   <div className="row-actions" style={{ marginTop: 4 }}>
-                    {Object.entries(rxAgg.countsByStatus).map(([status, count]) => (
-                      <span key={status} className={pageStyles.metaPill}>
-                        <StatusBadge status={status} />
-                        <strong>{count}</strong>
-                      </span>
+                    {rxSegments.map((segment) => (
+                      <Link key={segment.key} to={segment.to} className={`${pageStyles.metaPill} ${pageStyles.metricLink}`}>
+                        <StatusBadge status={segment.key} />
+                        <strong>{segment.displayValue}</strong>
+                      </Link>
                     ))}
                   </div>
                 )}

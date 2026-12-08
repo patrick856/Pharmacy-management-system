@@ -153,18 +153,38 @@ public sealed class WorkflowAndIntegrityTests
             pharmacist.UserId, CancellationToken.None));
     }
 
-    [Fact]
-    public async Task QuarantineRelease_RequiresDifferentAdminApproval()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task QuarantineRelease_AllowsAnyAdminAndBlocksExpiredBatches(bool requested, bool expired)
     {
         await using var db = CreateInMemoryDb();
         await DatabaseSeeder.SeedAsync(db, new PasswordService());
 
         var admin = await db.UserAccounts.Include(u => u.Role).FirstAsync(u => u.Username == "demo.admin");
         var quarantined = await db.Batches.FirstAsync(b => b.Status == BatchStatuses.Quarantined);
+        quarantined.ReleaseRequested = requested;
+        quarantined.ReleaseRequestedBy = requested ? admin.UserId : null;
+        quarantined.ExpiryDate = CairoClock.TodayInCairo().AddDays(expired ? 0 : 1);
+        await db.SaveChangesAsync();
         var invService = new InventoryService(db, new AuditService(db));
+
+        if (expired)
+        {
+            var error = await Assert.ThrowsAsync<AppException>(() =>
+                invService.ApproveReleaseAsync(quarantined.BatchId, "QA verified (fictional)", admin.UserId, CancellationToken.None));
+            Assert.Equal(409, error.StatusCode);
+            Assert.Equal(BatchStatuses.Quarantined, quarantined.Status);
+            Assert.True(quarantined.ReleaseRequested);
+            return;
+        }
 
         var released = await invService.ApproveReleaseAsync(quarantined.BatchId, "QA verified (fictional)", admin.UserId, CancellationToken.None);
         Assert.Equal(BatchStatuses.Available, released.Status);
         Assert.False(released.ReleaseRequested);
+        Assert.Null(quarantined.ReleaseRequestedBy);
+        var action = requested ? "batch.release_approved" : "batch.released";
+        Assert.True(await db.AuditLogs.AnyAsync(log => log.Action == action && log.ActorUserId == admin.UserId));
     }
 }

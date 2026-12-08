@@ -271,7 +271,7 @@ Only the three agreed roles appear here: **Admin**, **Pharmacist** (including ca
 ### UC-10 — Quarantine recalled or unusable stock
 
 **Related requirements:** FR-020–FR-028, BR-005–BR-006  
-**Primary actor:** Inventory or another role granted permission
+**Primary actor:** Admin
 
 **Preconditions:** The product/batch exists and the actor has quarantine permission.
 
@@ -288,7 +288,7 @@ Only the three agreed roles appear here: **Admin**, **Pharmacist** (including ca
 - Batch reference does not exist: reject the action and request a valid batch.
 - Similar products exist: require explicit batch/product confirmation before applying the status.
 - User lacks permission: reject with no change.
-- Release from quarantine is requested: require an authorized action and reason; record history rather than deleting the quarantine event.
+- An Admin releases non-expired quarantined stock directly or approves an existing request. Record the release reason and keep the quarantine event in the audit history.
 
 **Postconditions:** The affected batch remains traceable and cannot be sold while blocked.
 
@@ -359,7 +359,7 @@ These are the canonical status values used by the database, API, and frontend.
 | Purchase order | `draft` → `submitted` → `partially_received` → `received`; eligible draft/submitted orders may be `cancelled`. |
 | Purchase order line | `open` → `partially_received` → `received`; an eligible line may be `cancelled`. |
 | Goods receipt | `draft` → `confirmed`; an unconfirmed receipt may be `cancelled`. |
-| Batch | `available`, `quarantined`, `recalled`, `expired`, `depleted`; release from quarantine requires Inventory request and Admin approval. |
+| Batch | `available`, `quarantined`, `recalled`, `expired`, `depleted`. An Admin can release a non-expired quarantined batch with an audit reason. |
 | Sale | `completed`, `partially_refunded`, `refunded`, `voided`; checkout creates a completed sale directly. |
 | Payment | `completed`, `reversed`; exactly one cash or card payment per completed sale. |
 | Prescription | `pending_review`, `ready`, `partially_dispensed`, `dispensed`, `awaiting_stock`, `awaiting_clarification`, `cancelled`. |

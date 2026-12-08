@@ -15,7 +15,8 @@ export function ProductDetailPage() {
   const isNew = id === 'new';
   const navigate = useNavigate();
   const { user } = useAuth();
-  const canEdit = user?.role === 'Pharmacist';
+  const isPharmacist = user?.role === 'Pharmacist';
+  const canEdit = isPharmacist || (!isNew && user?.role === 'Admin');
 
   const [product, setProduct] = useState<ProductSummary | null>(null);
   const [form, setForm] = useState({
@@ -55,6 +56,7 @@ export function ProductDetailPage() {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (!canEdit) return;
     setError(null);
     setFieldErrors({});
     setSuccess(null);
@@ -117,7 +119,7 @@ export function ProductDetailPage() {
 
       {!canEdit && (
         <div className="alert alert-info" style={{ marginBottom: 0 }}>
-          <strong>Read-only access:</strong> Admin accounts can inspect catalogue fields and availability; Pharmacist privileges are required to edit products.
+          Product creation is available to pharmacists.
         </div>
       )}
 
@@ -218,7 +220,7 @@ export function ProductDetailPage() {
           {canEdit && (
             <div className="form-actions">
               <button type="submit" className="btn btn-primary">Save Product</button>
-              {!isNew && product?.isActive && (
+              {isPharmacist && !isNew && product?.isActive && (
                 <button type="button" className="btn btn-danger" onClick={() => setDeactivateOpen(true)}>Deactivate</button>
               )}
             </div>
@@ -227,7 +229,7 @@ export function ProductDetailPage() {
       </SectionCard>
 
       <ConfirmDialog
-        open={deactivateOpen}
+        open={isPharmacist && deactivateOpen}
         tone="danger"
         title="Deactivate Product"
         confirmLabel="Deactivate Product"

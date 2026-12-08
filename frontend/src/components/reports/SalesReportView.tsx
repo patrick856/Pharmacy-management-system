@@ -67,6 +67,7 @@ export function SalesReportView({ report }: { report: SalesReport }) {
         />
         <KpiCard
           label="Net Sales"
+          id="net-sales"
           value={formatEgp(report.netSales ?? '0.00')}
           hint="Gross sales minus refunds"
           tone="success"

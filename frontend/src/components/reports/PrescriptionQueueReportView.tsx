@@ -111,7 +111,7 @@ export function PrescriptionQueueReportView({ report }: { report: PrescriptionAg
                   const pct = report.totalCount > 0 ? (count / report.totalCount) * 100 : 0;
                   const barColor = RX_STATUS_META[status]?.color ?? 'var(--color-primary)';
                   return (
-                    <tr key={status}>
+                    <tr id={`rx-status-${status}`} key={status}>
                       <td><StatusBadge status={status} /></td>
                       <td className={styles.numCell}><strong>{count}</strong></td>
                       <td>

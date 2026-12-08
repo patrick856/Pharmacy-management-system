@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
+import { ApiClientError, onSessionExpired } from '../services/apiClient';
 import { pharmacyApi } from '../services/pharmacyApi';
 import type { CurrentUser } from '../types/api';
 
@@ -16,11 +17,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+    const unsubscribe = onSessionExpired(() => setUser(null));
     pharmacyApi.me()
-      .then((res) => setUser(res.data))
-      .catch(() => setUser(null))
-      .finally(() => setLoading(false));
+      .then((res) => { if (active) setUser((current) => current ?? res.data); })
+      .catch(() => {})
+      .finally(() => { if (active) setLoading(false); });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+
+    function checkSession() {
+      // The API client clears the session on a 401. Temporary network failures leave it intact.
+      void pharmacyApi.me().catch(() => {});
+    }
+
+    window.addEventListener('focus', checkSession);
+    return () => window.removeEventListener('focus', checkSession);
+  }, [user]);
 
   async function login(username: string, password: string) {
     const res = await pharmacyApi.login(username, password);
@@ -28,7 +47,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   async function logout() {
-    await pharmacyApi.logout();
+    try {
+      await pharmacyApi.logout();
+    } catch (error) {
+      if (!(error instanceof ApiClientError) || error.status !== 401) throw error;
+    }
     setUser(null);
   }
 

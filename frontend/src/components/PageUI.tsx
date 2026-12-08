@@ -54,19 +54,26 @@ export function StatCard({
   value,
   hint,
   tone = 'primary',
+  to,
 }: {
   label: string;
   value: string | number;
   hint?: string;
   tone?: Tone;
+  to?: string;
 }) {
-  return (
-    <div className={`${styles.kpiCard} ${TONE_CLASS[tone]}`}>
+  const className = `${styles.kpiCard} ${TONE_CLASS[tone]}`;
+  const content = (
+    <>
       <span className={styles.kpiLabel}>{label}</span>
       <span className={styles.kpiValue}>{value}</span>
       {hint && <span className={styles.kpiHint}>{hint}</span>}
-    </div>
+    </>
   );
+
+  return to
+    ? <Link to={to} className={`${className} ${styles.metricLink}`}>{content}</Link>
+    : <div className={className}>{content}</div>;
 }
 
 export function SectionCard({

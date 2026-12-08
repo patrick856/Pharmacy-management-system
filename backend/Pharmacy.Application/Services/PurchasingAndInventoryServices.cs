@@ -606,49 +606,29 @@ public sealed class InventoryService
         return MapBatch(batch, CairoClock.TodayInCairo());
     }
 
-    public async Task<BatchDto> RequestReleaseAsync(long batchId, string reason, long actorUserId, CancellationToken ct)
+    public async Task<BatchDto> ApproveReleaseAsync(long batchId, string reason, long adminUserId, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(reason)) throw AppException.Validation("reason", "Reason is required.");
+        if (string.IsNullOrWhiteSpace(reason)) throw AppException.Validation("reason", "Release reason is required.");
         var batch = await _db.Batches.Include(b => b.Product).Include(b => b.Supplier)
             .FirstOrDefaultAsync(b => b.BatchId == batchId, ct)
             ?? throw AppException.NotFound("Batch not found.");
 
         if (batch.Status != BatchStatuses.Quarantined)
-            throw AppException.Conflict("Only quarantined batches can request release.");
-
-        batch.ReleaseRequested = true;
-        batch.ReleaseRequestReason = reason.Trim();
-        batch.ReleaseRequestedBy = actorUserId;
-        batch.ReleaseRequestedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync(ct);
-
-        await _audit.RecordAsync(actorUserId, "batch.release_requested", "batch", batch.BatchId.ToString(), reason.Trim(), ct: ct);
-        return MapBatch(batch, CairoClock.TodayInCairo());
-    }
-
-    public async Task<BatchDto> ApproveReleaseAsync(long batchId, string reason, long adminUserId, CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(reason)) throw AppException.Validation("reason", "Approval reason is required.");
-        var batch = await _db.Batches.Include(b => b.Product).Include(b => b.Supplier)
-            .FirstOrDefaultAsync(b => b.BatchId == batchId, ct)
-            ?? throw AppException.NotFound("Batch not found.");
-
-        if (batch.Status != BatchStatuses.Quarantined || !batch.ReleaseRequested)
-            throw AppException.Conflict("No pending quarantine release request exists for this batch.");
-
-        if (batch.ReleaseRequestedBy == adminUserId)
-            throw AppException.Forbidden("A different Admin account must approve the quarantine release.");
+            throw AppException.Conflict("Only quarantined batches can be released.");
 
         var today = CairoClock.TodayInCairo();
         if (batch.ExpiryDate.HasValue && batch.ExpiryDate.Value <= today)
             throw AppException.Conflict("Expired batches cannot be released to available status.");
 
+        var action = batch.ReleaseRequested ? "batch.release_approved" : "batch.released";
         batch.Status = batch.QuantityAvailable > 0m ? BatchStatuses.Available : BatchStatuses.Depleted;
         batch.ReleaseRequested = false;
         batch.ReleaseRequestReason = null;
+        batch.ReleaseRequestedBy = null;
+        batch.ReleaseRequestedAt = null;
         await _db.SaveChangesAsync(ct);
 
-        await _audit.RecordAsync(adminUserId, "batch.release_approved", "batch", batch.BatchId.ToString(), reason.Trim(), ct: ct);
+        await _audit.RecordAsync(adminUserId, action, "batch", batch.BatchId.ToString(), reason.Trim(), ct: ct);
         return MapBatch(batch, today);
     }
 
@@ -664,6 +644,8 @@ public sealed class InventoryService
 
         batch.ReleaseRequested = false;
         batch.ReleaseRequestReason = null;
+        batch.ReleaseRequestedBy = null;
+        batch.ReleaseRequestedAt = null;
         await _db.SaveChangesAsync(ct);
 
         await _audit.RecordAsync(adminUserId, "batch.release_rejected", "batch", batch.BatchId.ToString(), reason.Trim(), ct: ct);

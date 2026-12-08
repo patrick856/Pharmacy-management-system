@@ -41,7 +41,7 @@ type ReportPayload =
 
 export function ReportDetailPage() {
   const { kind = '' } = useParams();
-  const { search } = useLocation();
+  const { search, hash } = useLocation();
   const navigate = useNavigate();
 
   const query = new URLSearchParams(search);
@@ -65,7 +65,7 @@ export function ReportDetailPage() {
 
   useEffect(() => {
     let active = true;
-    setPayload(null);
+    setPayload((current) => kind === 'inventory' && current?.kind === 'inventory' ? current : null);
     setError('');
     if (!isKnownKind) return;
 
@@ -103,6 +103,12 @@ export function ReportDetailPage() {
       active = false;
     };
   }, [kind, isKnownKind, initialFrom, initialTo, supplierId, reloadTick]);
+
+  useEffect(() => {
+    if (hash && payload?.kind === kind) {
+      document.getElementById(hash.slice(1))?.scrollIntoView?.();
+    }
+  }, [hash, kind, payload]);
 
   function applyDateRange(nextFrom: string, nextTo: string) {
     const params = new URLSearchParams(search);
@@ -220,7 +226,7 @@ export function ReportDetailPage() {
 
       {isKnownKind && !error && loading && !payload && <ReportLoadingSkeleton />}
 
-      {payload?.kind === 'inventory' && <InventoryReportView report={payload.data} />}
+      {payload?.kind === 'inventory' && <InventoryReportView report={payload.data} onBatchReleased={() => setReloadTick((n) => n + 1)} />}
       {payload?.kind === 'purchasing' && <PurchasingReportView report={payload.data} />}
       {payload?.kind === 'sales' && <SalesReportView report={payload.data} />}
       {payload?.kind === 'prescription-work-queue' && (

@@ -71,8 +71,6 @@ export const pharmacyApi = {
     apiFetch<StockMovement>('/stock-adjustments', { method: 'POST', body: JSON.stringify(payload) }),
   quarantineBatch: (batchId: string, reason: string) =>
     apiFetch<Batch>(`/batches/${batchId}/quarantine`, { method: 'POST', body: JSON.stringify({ reason }) }),
-  requestRelease: (batchId: string, reason: string) =>
-    apiFetch<Batch>(`/batches/${batchId}/release-request`, { method: 'POST', body: JSON.stringify({ reason }) }),
   approveRelease: (batchId: string, reason: string) =>
     apiFetch<Batch>(`/batches/${batchId}/approve-release`, { method: 'POST', body: JSON.stringify({ reason }) }),
   rejectRelease: (batchId: string, reason: string) =>

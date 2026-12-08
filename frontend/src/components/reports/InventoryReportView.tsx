@@ -1,12 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import styles from '../../pages/Reports.module.css';
-import type { InventoryReport } from '../../types/api';
+import { pharmacyApi } from '../../services/pharmacyApi';
+import type { InventoryBlockedItem, InventoryReport } from '../../types/api';
+import { canReleaseQuarantinedBatch } from '../../utils/batches';
 import { formatEgp } from '../../utils/formatters';
+import { PromptDialog } from '../Modal';
 import { StatusBadge } from '../StatusBadge';
 import { EmptyState, KpiCard } from './ReportWidgets';
 
-type InventoryTab = 'all' | 'lowStock' | 'nearExpiry' | 'blocked';
+type InventoryTab = 'all' | 'low-stock' | 'near-expiry' | 'blocked';
 
 function daysUntil(dateStr?: string | null): number | null {
   if (!dateStr) return null;
@@ -17,9 +21,38 @@ function daysUntil(dateStr?: string | null): number | null {
   return Math.round((target.getTime() - todayUtc) / 86_400_000);
 }
 
-export function InventoryReportView({ report }: { report: InventoryReport }) {
-  const [activeTab, setActiveTab] = useState<InventoryTab>('all');
+export function InventoryReportView({ report, onBatchReleased }: { report: InventoryReport; onBatchReleased: () => void }) {
+  const { user } = useAuth();
+  const canManageBatches = user?.role === 'Admin';
+  const [params, setParams] = useSearchParams();
+  const section = params.get('section');
+  const activeTab = section === 'low-stock' || section === 'near-expiry' || section === 'blocked' ? section : 'all';
   const [search, setSearch] = useState('');
+  const [releaseTarget, setReleaseTarget] = useState<InventoryBlockedItem | null>(null);
+  const [releasing, setReleasing] = useState(false);
+  const [releaseError, setReleaseError] = useState('');
+
+  function setActiveTab(tab: InventoryTab) {
+    const next = new URLSearchParams(params);
+    if (tab === 'all') next.delete('section');
+    else next.set('section', tab);
+    setParams(next);
+  }
+
+  async function releaseBatch(reason: string) {
+    if (!releaseTarget || releasing) return;
+    setReleasing(true);
+    setReleaseTarget(null);
+    setReleaseError('');
+    try {
+      await pharmacyApi.approveRelease(releaseTarget.batchId, reason);
+      onBatchReleased();
+    } catch (err) {
+      setReleaseError(err instanceof Error ? err.message : 'Could not release the batch.');
+    } finally {
+      setReleasing(false);
+    }
+  }
 
   const lowStock = report.lowStock ?? [];
   const nearExpiry = report.nearExpiry ?? [];
@@ -76,6 +109,7 @@ export function InventoryReportView({ report }: { report: InventoryReport }) {
     <div className={styles.page}>
       <section className={styles.kpiGrid} aria-label="Inventory key metrics">
         <KpiCard
+          id="saleable-valuation"
           label="Saleable Valuation"
           value={formatEgp(report.saleableValuation ?? '0.00')}
           hint="Eligible non-expired stock at unit cost"
@@ -116,9 +150,9 @@ export function InventoryReportView({ report }: { report: InventoryReport }) {
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === 'lowStock'}
-            className={`${styles.tabBtn} ${activeTab === 'lowStock' ? styles.tabBtnActive : ''}`}
-            onClick={() => setActiveTab('lowStock')}
+            aria-selected={activeTab === 'low-stock'}
+            className={`${styles.tabBtn} ${activeTab === 'low-stock' ? styles.tabBtnActive : ''}`}
+            onClick={() => setActiveTab('low-stock')}
           >
             <span>Low Stock</span>
             <span className={styles.countChip}>{lowStock.length}</span>
@@ -126,9 +160,9 @@ export function InventoryReportView({ report }: { report: InventoryReport }) {
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === 'nearExpiry'}
-            className={`${styles.tabBtn} ${activeTab === 'nearExpiry' ? styles.tabBtnActive : ''}`}
-            onClick={() => setActiveTab('nearExpiry')}
+            aria-selected={activeTab === 'near-expiry'}
+            className={`${styles.tabBtn} ${activeTab === 'near-expiry' ? styles.tabBtnActive : ''}`}
+            onClick={() => setActiveTab('near-expiry')}
           >
             <span>Near Expiry</span>
             <span className={styles.countChip}>{nearExpiry.length}</span>
@@ -155,7 +189,7 @@ export function InventoryReportView({ report }: { report: InventoryReport }) {
         />
       </div>
 
-      {showSection('lowStock') && (
+      {showSection('low-stock') && (
         <section className={styles.sectionCard} aria-labelledby="inv-low-stock-heading">
           <div className={styles.sectionHeader}>
             <div className={styles.sectionTitleGroup}>
@@ -217,7 +251,7 @@ export function InventoryReportView({ report }: { report: InventoryReport }) {
         </section>
       )}
 
-      {showSection('nearExpiry') && (
+      {showSection('near-expiry') && (
         <section className={styles.sectionCard} aria-labelledby="inv-near-expiry-heading">
           <div className={styles.sectionHeader}>
             <div className={styles.sectionTitleGroup}>
@@ -283,6 +317,7 @@ export function InventoryReportView({ report }: { report: InventoryReport }) {
             </div>
           </div>
 
+          {releaseError && <div className="alert alert-error" role="alert">{releaseError}</div>}
           {filteredBlocked.length === 0 ? (
             <EmptyState
               title={q ? 'No matching blocked batches' : 'No blocked batches'}
@@ -300,6 +335,7 @@ export function InventoryReportView({ report }: { report: InventoryReport }) {
                     <th>Expiry Date</th>
                     <th className={styles.numCell}>Qty</th>
                     <th>Release Request</th>
+                    {canManageBatches && <th className={styles.noPrint}>Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -318,6 +354,15 @@ export function InventoryReportView({ report }: { report: InventoryReport }) {
                           <span className={styles.tableSub}>Not requested</span>
                         )}
                       </td>
+                      {canManageBatches && (
+                        <td className={styles.noPrint}>
+                          {canReleaseQuarantinedBatch(item) && (
+                            <button type="button" className="btn btn-primary" disabled={releasing} onClick={() => setReleaseTarget(item)}>
+                              {item.releaseRequested ? 'Approve Release' : 'Release Batch'}
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -326,6 +371,16 @@ export function InventoryReportView({ report }: { report: InventoryReport }) {
           )}
         </section>
       )}
+      <PromptDialog
+        open={canManageBatches && Boolean(releaseTarget)}
+        title={releaseTarget?.releaseRequested ? 'Approve Batch Release' : 'Release Batch'}
+        subtitle={releaseTarget ? `${releaseTarget.productName} · Lot ${releaseTarget.lotNumber}` : undefined}
+        label="Audit reason *"
+        multiline
+        confirmLabel={releaseTarget?.releaseRequested ? 'Approve Release' : 'Release Batch'}
+        onCancel={() => setReleaseTarget(null)}
+        onConfirm={(reason) => void releaseBatch(reason)}
+      />
     </div>
   );
 }

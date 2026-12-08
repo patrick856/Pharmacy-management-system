@@ -1,16 +1,17 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuditLogsPage } from '../pages/AuditLogsPage';
 import { BatchesPage } from '../pages/BatchesPage';
 import { DashboardPage } from '../pages/DashboardPage';
 import { PrescriptionsPage } from '../pages/PrescriptionsPage';
+import { ProductDetailPage } from '../pages/ProductDetailPage';
 import { PurchaseOrdersPage } from '../pages/PurchaseOrdersPage';
 import { SalesPage } from '../pages/SalesPage';
 import { SuppliersPage } from '../pages/SuppliersPage';
 import { UsersPage } from '../pages/UsersPage';
 import { pharmacyApi } from '../services/pharmacyApi';
-import type { CurrentUser } from '../types/api';
+import type { CurrentUser, ProductSummary } from '../types/api';
 
 let mockUser: CurrentUser = {
   id: '1',
@@ -34,8 +35,11 @@ vi.mock('../services/pharmacyApi', () => ({
     getSalesReport: vi.fn(),
     getPrescriptionWorkQueueReport: vi.fn(),
     listBatches: vi.fn(),
+    approveRelease: vi.fn(),
     listSuppliers: vi.fn(),
     listProducts: vi.fn(),
+    getProduct: vi.fn(),
+    updateProduct: vi.fn(),
     listPurchaseOrders: vi.fn(),
     createPurchaseOrder: vi.fn(),
     updatePurchaseOrder: vi.fn(),
@@ -177,7 +181,12 @@ describe('Redesigned Pages Across Roles', () => {
     );
 
     expect(await screen.findByText('Admin Dashboard')).toBeInTheDocument();
+    expect(await screen.findByText('Saleable Valuation')).toBeInTheDocument();
     expect(screen.getByText('5000.00 EGP')).toBeInTheDocument();
+    expect(screen.getByText('Net Sales')).toBeInTheDocument();
+    expect(screen.queryByText('Prescriptions in Queue')).not.toBeInTheDocument();
+    expect(screen.queryByText('Prescription Queue Distribution')).not.toBeInTheDocument();
+    expect(pharmacyApi.getPrescriptionWorkQueueReport).not.toHaveBeenCalled();
     expect(screen.getAllByRole('link', { name: 'Audit Log' }).length).toBeGreaterThan(0);
 
     mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
@@ -189,6 +198,39 @@ describe('Redesigned Pages Across Roles', () => {
 
     expect(await screen.findByText('Pharmacist Dashboard')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Checkout (POS)' })).toBeInTheDocument();
+    expect(screen.getByText('Low Stock Items')).toBeInTheDocument();
+    expect(screen.queryByText('Saleable Valuation')).not.toBeInTheDocument();
+    expect(screen.queryByText('Net Sales')).not.toBeInTheDocument();
+    expect(await screen.findByText('Prescriptions in Queue')).toBeInTheDocument();
+    expect(pharmacyApi.getSalesReport).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets Admin edit and save an existing product', async () => {
+    const product: ProductSummary = {
+      id: '2', productCode: 'MED-002', brandName: 'Demo Medicine', unitOfMeasure: 'pack',
+      category: 'medicine', prescriptionClass: 'OTC', salePrice: '50.00', currencyCode: 'EGP',
+      isActive: true, saleableQuantity: '20', availability: 'in_stock', aliases: [],
+    };
+    vi.mocked(pharmacyApi.getProduct).mockResolvedValue({ data: product });
+    vi.mocked(pharmacyApi.updateProduct).mockResolvedValue({ data: { ...product, brandName: 'Updated Medicine' } });
+
+    render(
+      <MemoryRouter initialEntries={['/products/2']}>
+        <Routes>
+          <Route path="/products/:id" element={<ProductDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByDisplayValue('Demo Medicine');
+    const brandName = screen.getByLabelText('Brand Name *');
+    expect(brandName).toBeEnabled();
+    fireEvent.change(brandName, { target: { value: 'Updated Medicine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Product' }));
+
+    expect(await screen.findByRole('heading', { name: 'Product: Updated Medicine' })).toBeInTheDocument();
+    expect(pharmacyApi.updateProduct).toHaveBeenCalledWith('2', expect.objectContaining({ brandName: 'Updated Medicine' }));
+    expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument();
   });
 
   it('opens custom Quarantine modal on BatchesPage', async () => {
@@ -217,6 +259,29 @@ describe('Redesigned Pages Across Roles', () => {
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByLabelText('Supplier name *')).toHaveValue('Cairo Med');
     expect(dialog.getByLabelText('Contact name')).toHaveValue('Hana');
+  });
+
+  it('lets admins release quarantine directly from Batches & Movements', async () => {
+    const batch = {
+      id: '10', productId: '2', productName: 'Panadol Extra', unitOfMeasure: 'pack' as const, lotNumber: 'LOT-90',
+      receivedDate: '2026-12-01', expiryDate: '2099-01-01', quantityReceived: '20', quantityAvailable: '15',
+      status: 'quarantined' as const, isSaleable: false, releaseRequested: false, createdAt: '2026-12-01T10:00:00Z',
+    };
+    const released = { ...batch, status: 'available' as const, isSaleable: true };
+    vi.mocked(pharmacyApi.listBatches)
+      .mockResolvedValueOnce({ data: [batch, { ...batch, id: '11', lotNumber: 'LOT-OLD', expiryDate: '2000-01-01' }] })
+      .mockResolvedValueOnce({ data: [released] });
+    vi.mocked(pharmacyApi.approveRelease).mockResolvedValue({ data: released });
+
+    render(<BatchesPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Release Batch' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Release Batch' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Audit reason *' }), { target: { value: 'Batch verified' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Release Batch' }));
+
+    expect(pharmacyApi.approveRelease).toHaveBeenCalledWith('10', 'Batch verified');
+    expect(await screen.findByText('Batch status updated and audited.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Request Release' })).not.toBeInTheDocument();
   });
 
   it('opens custom Return / Refund and Void modals for Pharmacist on SalesPage', async () => {

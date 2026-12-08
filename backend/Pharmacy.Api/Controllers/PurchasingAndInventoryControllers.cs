@@ -140,10 +140,6 @@ public sealed class BatchesController : ControllerBase
     public async Task<ActionResult<ApiResponse<BatchDto>>> Quarantine(long batchId, [FromBody] BatchActionReasonRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<BatchDto>(await _service.QuarantineBatchAsync(batchId, req.Reason, User.GetUserId(), ct)));
 
-    [HttpPost("{batchId:long}/release-request")]
-    public async Task<ActionResult<ApiResponse<BatchDto>>> ReleaseRequest(long batchId, [FromBody] BatchActionReasonRequest req, CancellationToken ct) =>
-        Ok(new ApiResponse<BatchDto>(await _service.RequestReleaseAsync(batchId, req.Reason, User.GetUserId(), ct)));
-
     [HttpPost("{batchId:long}/approve-release")]
     public async Task<ActionResult<ApiResponse<BatchDto>>> ApproveRelease(long batchId, [FromBody] BatchActionReasonRequest req, CancellationToken ct) =>
         Ok(new ApiResponse<BatchDto>(await _service.ApproveReleaseAsync(batchId, req.Reason, User.GetUserId(), ct)));

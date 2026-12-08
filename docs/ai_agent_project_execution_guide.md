@@ -74,7 +74,7 @@ Implement the baseline below as documented. Recheck the named source documents f
 - **Stock:** Batch-level inventory, transactional `quantity_available` plus immutable stock-movement ledger, required expiry for medicine and optional expiry for non-medicine, and automatic FEFO allocation.
 - **Checkout:** Direct atomic checkout, one completed cash or card payment per sale. No tax, discount, or split-tender processing. Receipts have print-friendly views; report export is excluded.
 - **Included workflows:** Customer and supplier returns, recall/quarantine controls, partial receiving, partial dispensing, and fictional demonstration data.
-- **Quarantine release:** Inventory requests release; Admin approves or rejects with reason and audit history.
+- **Quarantine release:** Admin can release an eligible batch directly or resolve an existing request, with a reason and audit history.
 - **Prescription access:** Pharmacist manages prescriptions. Admin can read patient names and prescription details in the queue. The report returns aggregate counts.
 - **Integrations/deployment:** No external integrations or multi-instance/cloud deployment are part of the baseline unless a source document is explicitly updated by the user/team.
 

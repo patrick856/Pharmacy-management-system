@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DashboardPage } from '../pages/DashboardPage';
 import { ReportDetailPage } from '../pages/ReportDetailPage';
 import { ReportsPage } from '../pages/ReportsPage';
 import { pharmacyApi } from '../services/pharmacyApi';
@@ -17,6 +18,7 @@ vi.mock('../context/AuthContext', () => ({
 vi.mock('../services/pharmacyApi', () => ({
   pharmacyApi: {
     getInventoryReport: vi.fn(),
+    approveRelease: vi.fn(),
     getSalesReport: vi.fn(),
     getPurchasingReport: vi.fn(),
     getPrescriptionWorkQueueReport: vi.fn(),
@@ -166,6 +168,31 @@ describe('Reports UI', () => {
     expect(screen.queryByText('Sterile Gauze Pads')).not.toBeInTheDocument();
   });
 
+  it('opens the matching inventory tab from a dashboard card', async () => {
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/reports/:kind" element={<ReportDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const blocked = await screen.findByRole('link', { name: /Blocked \/ Quarantined/ });
+    expect(screen.getByRole('link', { name: /Low Stock Items/ })).toHaveAttribute('href', '/reports/inventory?section=low-stock');
+    expect(screen.getByRole('link', { name: /Near-Expiry Batches/ })).toHaveAttribute('href', '/reports/inventory?section=near-expiry');
+    expect(screen.getByRole('link', { name: /Saleable Valuation/ })).toHaveAttribute('href', '/reports/inventory#saleable-valuation');
+    expect(screen.getByRole('link', { name: /Net Sales/ })).toHaveAttribute('href', '/reports/sales#net-sales');
+    fireEvent.click(blocked);
+
+    expect(await screen.findByRole('tab', { name: /^Blocked/, selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Blocked & Expired Lots' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Low Stock Products' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /^Low Stock/ }));
+    expect(screen.getByRole('tab', { name: /^Low Stock/, selected: true })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Low Stock Products' })).toBeInTheDocument();
+  });
+
   it('renders Sales Report with expandable line items and returns', async () => {
     render(
       <MemoryRouter initialEntries={['/reports/sales']}>
@@ -183,6 +210,39 @@ describe('Reports UI', () => {
       expect(screen.getByText('Panadol Extra')).toBeInTheDocument();
       expect(screen.getByText(/Damaged pack/)).toBeInTheDocument();
     });
+  });
+
+  it('lets admins approve existing requests and release eligible batches in Inventory Report', async () => {
+    const direct = { ...mockInventory.blocked[0], expiryDate: '2099-01-01' };
+    const requested = { ...direct, batchId: '13', lotNumber: 'LOT-REQUESTED', releaseRequested: true };
+    const expired = { ...requested, batchId: '14', lotNumber: 'LOT-EXPIRED', expiryDate: '2000-01-01' };
+    const report = { ...mockInventory, blockedCount: 3, blocked: [direct, requested, expired] };
+    vi.mocked(pharmacyApi.getInventoryReport)
+      .mockResolvedValueOnce({ data: report })
+      .mockResolvedValueOnce({ data: { ...report, blockedCount: 2, blocked: [direct, expired] } });
+    vi.mocked(pharmacyApi.approveRelease).mockResolvedValue({
+      data: { id: '13', productId: '6', productName: requested.productName, lotNumber: requested.lotNumber,
+        unitOfMeasure: 'pack', receivedDate: '2026-12-01', quantityReceived: '12', quantityAvailable: '12',
+        status: 'available', isSaleable: true, releaseRequested: false, createdAt: '2026-12-01T10:00:00Z' },
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/reports/inventory']}>
+        <Routes>
+          <Route path="/reports/:kind" element={<ReportDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole('button', { name: 'Release Batch' })).toBeInTheDocument();
+    expect(within(screen.getByRole('row', { name: /LOT-EXPIRED/ })).queryByRole('button')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Approve Release' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Approve Batch Release' }));
+    fireEvent.change(dialog.getByRole('textbox', { name: 'Audit reason *' }), { target: { value: 'Stock inspection completed' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Approve Release' }));
+
+    expect(pharmacyApi.approveRelease).toHaveBeenCalledWith('13', 'Stock inspection completed');
+    await waitFor(() => expect(screen.queryByText('LOT-REQUESTED')).not.toBeInTheDocument());
   });
 
   it('renders Purchasing Report for a supplier with expandable PO lines and receipts', async () => {

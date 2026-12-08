@@ -71,7 +71,7 @@ When `Pharmacy:SeedDemoData=true`, `DatabaseSeeder` creates strictly fictional s
 | Role | Username | Demo Password |
 |---|---|---|
 | Admin | `demo.admin` | `AdminDemo#2026` |
-| Admin (2nd account for dual-control quarantine release) | `demo.admin2` | `AdminDemo#2026` |
+| Admin (second account) | `demo.admin2` | `AdminDemo#2026` |
 | Pharmacist (includes cashier duties) | `demo.pharmacist` | `PharmDemo#2026` |
 | Pharmacist | `demo.inventory` | `InvDemo#2026` |
 
