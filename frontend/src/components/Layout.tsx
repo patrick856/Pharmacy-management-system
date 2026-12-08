@@ -19,7 +19,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/batches', label: 'Batches & Movements', group: 'Supply Chain', roles: ['Admin'] },
   { to: '/suppliers', label: 'Suppliers', group: 'Supply Chain', roles: ['Admin', 'Pharmacist'] },
   { to: '/purchase-orders', label: 'Purchase Orders', group: 'Supply Chain', roles: ['Admin', 'Pharmacist'] },
-  { to: '/reports', label: 'Reports', group: 'Governance', roles: ['Admin', 'Pharmacist'] },
+  { to: '/reports', label: 'Reports', group: 'Governance', roles: ['Admin'] },
   { to: '/users', label: 'Users & Roles', group: 'Governance', roles: ['Admin'] },
   { to: '/audit-logs', label: 'Audit Log', group: 'Governance', roles: ['Admin'] },
 ];
@@ -36,7 +36,7 @@ export function Layout() {
     <div className={styles.shell}>
       <aside className={`${styles.sidebar} no-print`} aria-label="Primary navigation">
         <div className={styles.brandBlock}>
-          <div className={styles.brandIcon} aria-hidden="true">+</div>
+          <div className={styles.brandIcon} aria-hidden="true"><span className={styles.brandGlyph}>+</span></div>
           <div>
             <div className={styles.brand}>Pharmacy System</div>
             <div className={styles.brandSub}>Operations Portal</div>

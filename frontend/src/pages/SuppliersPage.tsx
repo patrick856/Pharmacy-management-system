@@ -166,7 +166,7 @@ export function SuppliersPage() {
                       <td>
                         <div className="row-actions">
                           <strong>{s.supplierName}</strong>
-                          <Link to={'/reports/purchasing?supplierId=' + s.id}>Purchase log</Link>
+                          <Link to={(user?.role === 'Admin' ? '/reports/purchasing' : '/purchase-orders') + '?supplierId=' + s.id}>Purchase log</Link>
                         </div>
                       </td>
                       <td>{s.contactName || '—'}</td>

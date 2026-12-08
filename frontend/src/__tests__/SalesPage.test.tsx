@@ -30,7 +30,7 @@ it('offers admins the actions allowed by each sale status', async () => {
     completedSale,
     { ...completedSale, id: '102', saleStatus: 'partially_refunded' },
     { ...completedSale, id: '103', saleStatus: 'refunded', lines: [{
-      id: '1', productId: '8', descriptionSnapshot: 'Demo Medicine 500 mg', quantity: '2',
+      id: '1', productId: '8', descriptionSnapshot: 'Cetirizine Demo 10 mg', quantity: '2',
       unitPriceSnapshot: '25.00', lineTotal: '50.00', allocations: [],
     }] },
     { ...completedSale, id: '104', saleStatus: 'voided' },
@@ -47,7 +47,7 @@ it('offers admins the actions allowed by each sale status', async () => {
   expect(within(screen.getByRole('row', { name: /#104/ })).getByRole('button', { name: 'View Items' })).toBeInTheDocument();
   fireEvent.click(refunded.getByRole('button', { name: 'View Items' }));
   const items = within(screen.getByRole('dialog', { name: 'Items Sold for Sale #103' }));
-  expect(items.getByRole('row', { name: /Demo Medicine 500 mg 2 25.00 EGP 50.00 EGP/ })).toBeInTheDocument();
+  expect(items.getByRole('row', { name: /Cetirizine 10 mg 2 25.00 EGP 50.00 EGP/ })).toBeInTheDocument();
   fireEvent.click(items.getByRole('button', { name: 'Close dialog' }));
 
   fireEvent.click(completed.getByRole('button', { name: 'Return / Refund' }));

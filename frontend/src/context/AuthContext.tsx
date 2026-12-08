@@ -12,6 +12,12 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function accountForDisplay(account: CurrentUser): CurrentUser {
+  // Existing session cookies can still contain the original seeded display name.
+  if (!account.username.startsWith('demo.')) return account;
+  return { ...account, fullName: account.fullName.replace(/ \(Demo (?:Admin(?: 2)?|Pharmacist|Inventory)\)$/u, '') };
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -20,7 +26,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     const unsubscribe = onSessionExpired(() => setUser(null));
     pharmacyApi.me()
-      .then((res) => { if (active) setUser((current) => current ?? res.data); })
+      .then((res) => { if (active) setUser((current) => current ?? accountForDisplay(res.data)); })
       .catch(() => {})
       .finally(() => { if (active) setLoading(false); });
     return () => {
@@ -43,7 +49,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   async function login(username: string, password: string) {
     const res = await pharmacyApi.login(username, password);
-    setUser(res.data.user);
+    setUser(accountForDisplay(res.data.user));
   }
 
   async function logout() {

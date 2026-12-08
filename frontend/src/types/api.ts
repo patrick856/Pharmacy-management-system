@@ -242,6 +242,21 @@ export interface InventoryBlockedItem {
   releaseRequested: boolean;
 }
 
+export interface AdminDashboard {
+  saleCount: number;
+  grossSales: string;
+  totalRefunds: string;
+  netSales: string;
+  dailyNetSales: { date: string; netSales: string }[];
+  ordersByStatus: Record<string, number>;
+  receivedValue: string;
+}
+
+export interface PharmacistDashboard {
+  inventory: Pick<InventoryReport, 'generatedAt' | 'lowStockCount' | 'nearExpiryCount' | 'blockedCount'>;
+  prescriptionsInQueue: PrescriptionAggregateQueue;
+}
+
 export interface InventoryReport {
   generatedAt: string;
   currencyCode: string;

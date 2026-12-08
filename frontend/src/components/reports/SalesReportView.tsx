@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import styles from '../../pages/Reports.module.css';
 import type { SalesReport } from '../../types/api';
-import { formatCairoTime, formatEgp } from '../../utils/formatters';
+import { formatCairoTime, formatEgp, formatProductSnapshot } from '../../utils/formatters';
 import { StatusBadge } from '../StatusBadge';
 import { EmptyState, KpiCard, SegmentedBar } from './ReportWidgets';
 
@@ -191,7 +191,7 @@ export function SalesReportView({ report }: { report: SalesReport }) {
                                     <tbody>
                                       {sale.lines.map((line) => (
                                         <tr key={String(line.saleLineId)}>
-                                          <td><strong>{line.product}</strong></td>
+                                          <td><strong>{formatProductSnapshot(line.product)}</strong></td>
                                           <td className={styles.numCell}>{line.quantity}</td>
                                           <td className={styles.numCell}>{formatEgp(line.unitPrice)}</td>
                                           <td className={styles.numCell}><strong>{formatEgp(line.lineTotal)}</strong></td>

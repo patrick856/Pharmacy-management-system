@@ -52,7 +52,7 @@ Role permissions apply system-wide; record ownership is not restricted to the cr
 | Receive a delivery and create batches | R | — | C/X | Receipt, batches, and stock movement are recorded together. |
 | Record stock count or adjustment | R | — | C/X | Inventory records reason; adjustment is audited. |
 | Quarantine/release batch | X/A | — | — | Admin can quarantine or immediately release an eligible batch and resolve existing release requests. A reason is required for quarantine and rejection and optional for release and approval. |
-| View low-stock, expiry, recall, and inventory reports | R | R | R | Data detail is limited to each role's need. |
+| View low-stock, expiry, recall, and inventory reports | R | - | - | The Pharmacist dashboard displays operational stock counts. |
 | Create/view customer and patient references | Limited R | C/R/U | — | Pharmacist accesses patient data for prescription workflow. Admin does not see clinical details by default. Confirm whether Inventory needs customer information (default: no). |
 | Create/update prescription and prescription lines | — | C/R/U | — | Pharmacist only. Amendments must preserve history. |
 | Review/approve prescription for preparation | — | A | — | Pharmacist records review; system does not make clinical decisions. |
@@ -63,9 +63,9 @@ Role permissions apply system-wide; record ownership is not restricted to the cr
 | Void/refund sale | X/A | X/A | - | Admin or Pharmacist records a reason and links the action to the original sale. |
 | Record customer-return disposition | X | X | - | Admin or Pharmacist records disposition; only eligible stock may return to available inventory. |
 | Record supplier return | R (summary) | — | X | Inventory links it to supplier/receipt and stock movements. |
-| View sales/payment/refund reports | R | R (operational) | — | Admin sees system-wide summaries; Pharmacist sees sales needed for cashier duties. |
+| View sales/payment/refund reports | R | - | - | The Pharmacist uses Sales & Returns for cashier duties. |
 | View system-wide aggregate dashboard | R | — | — | Avoid patient-identifying content. |
-| View product/order/receiving reports | R | — | R | Inventory has detailed operational view. |
+| View product/order/receiving reports | R | - | - | Pharmacist can view supplier purchase logs through Purchase Orders. |
 
 
 ## 5. General authorization rules
@@ -78,7 +78,7 @@ Role permissions apply system-wide; record ownership is not restricted to the cr
 6. Historical sales, prescription, audit, and stock records are not physically deleted. Use a permitted cancellation, reversal, deactivation, or status transition.
 7. Admin may read prescription directions in the queue. Review notes and dispense history remain limited to the Pharmacist. Payment secrets are outside the application scope.
 8. Inventory cannot complete prescription review or dispensing. Pharmacist cannot alter supplier receiving or stock counts unless the team explicitly adds and tests that permission.
-9. Reports must enforce the same role limits as the screens that display the underlying data. Report export is excluded; receipts have print-friendly views.
+9. Report pages and report API endpoints require the Admin role. Pharmacist dashboard counts use a separate operational endpoint. Receipts have print-friendly views.
 10. Any role or permission change must update this matrix, the API authorization rules, the UI behavior, and related tests together.
 
 ## 6. Permission test cases

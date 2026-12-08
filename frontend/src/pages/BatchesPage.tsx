@@ -221,7 +221,9 @@ export function BatchesPage() {
                         {m.quantityDelta}
                       </td>
                       <td>{m.actorName}</td>
-                      <td>{m.reason || '—'}</td>
+                      <td>{m.sourceType === 'seed' && (m.reason === 'Initial fictional demo seed receipt' || m.reason === 'Fictional demo medicine receipt')
+                        ? 'Opening stock receipt'
+                        : m.reason || '—'}</td>
                     </tr>
                   ))}
                 </tbody>

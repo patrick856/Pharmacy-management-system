@@ -424,9 +424,13 @@ public sealed class PrescriptionService
         _audit = audit;
     }
 
-    public async Task<PrescriptionAggregateQueueDto> GetAggregateQueueAsync(CancellationToken ct)
+    public async Task<PrescriptionAggregateQueueDto> GetAggregateQueueAsync(CancellationToken ct, bool activeOnly = false)
     {
-        var grouped = await _db.Prescriptions.AsNoTracking()
+        var queue = _db.Prescriptions.AsNoTracking();
+        if (activeOnly)
+            queue = queue.Where(p => p.PrescriptionStatus != PrescriptionStatuses.Dispensed &&
+                p.PrescriptionStatus != PrescriptionStatuses.Cancelled);
+        var grouped = await queue
             .GroupBy(p => p.PrescriptionStatus)
             .Select(g => new { Status = g.Key, Count = g.Count() })
             .ToListAsync(ct);

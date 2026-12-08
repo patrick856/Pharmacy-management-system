@@ -102,8 +102,8 @@ export function AuditLogsPage() {
                       <td>{formatCairoTime(l.occurredAt)}</td>
                       <td><strong>{l.actorName}</strong></td>
                       <td><code>{l.action}</code></td>
-                      <td>{l.targetType} #{l.targetId}</td>
-                      <td>{l.reason || '—'}</td>
+                      <td>{l.targetType} #{l.action === 'system.seeded' && l.targetId === 'demo' ? 'seed' : l.targetId}</td>
+                      <td>{l.action === 'system.seeded' && l.reason === 'Initialized fictional demo dataset' ? 'Initialized starter data' : l.reason || '—'}</td>
                     </tr>
                   ))}
                 </tbody>

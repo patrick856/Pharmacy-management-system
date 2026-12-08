@@ -61,15 +61,15 @@ public static class DatabaseSeeder
         }
 
         // Demo passwords are only for local fictional development/course grading; documented in README.md.
-        var admin1 = MakeUser("demo.admin", "Nadia Mansour (Demo Admin)", adminRole, "AdminDemo#2026");
-        var admin2 = MakeUser("demo.admin2", "Karim Hassan (Demo Admin 2)", adminRole, "AdminDemo#2026");
-        var pharm = MakeUser("demo.pharmacist", "Salma El-Sayed (Demo Pharmacist)", pharmRole, "PharmDemo#2026");
-        var inv = MakeUser("demo.inventory", "Omar Farid (Demo Pharmacist)", pharmRole, "InvDemo#2026");
+        var admin1 = MakeUser("demo.admin", "Nadia Mansour", adminRole, "AdminDemo#2026");
+        var admin2 = MakeUser("demo.admin2", "Karim Hassan", adminRole, "AdminDemo#2026");
+        var pharm = MakeUser("demo.pharmacist", "Salma El-Sayed", pharmRole, "PharmDemo#2026");
+        var inv = MakeUser("demo.inventory", "Omar Farid", pharmRole, "InvDemo#2026");
         db.UserAccounts.AddRange(admin1, admin2, pharm, inv);
         await db.SaveChangesAsync(ct);
 
-        var sup1 = new Supplier { SupplierName = "Nile Valley Pharma Distributors (Fictional)", ContactName = "Hany Adel", Phone = "+20-2-5550-1001", Email = "orders@nilevalley-demo.local", Address = "Cairo, Egypt", IsActive = true, CreatedAt = now };
-        var sup2 = new Supplier { SupplierName = "Red Sea Medical Supplies (Fictional)", ContactName = "Mona Tarek", Phone = "+20-65-5550-2002", Email = "supply@redseamed-demo.local", Address = "Hurghada, Egypt", IsActive = true, CreatedAt = now };
+        var sup1 = new Supplier { SupplierName = "Nile Valley Pharma Distributors", ContactName = "Hany Adel", Phone = "+20-2-5550-1001", Email = "orders@nilevalley-demo.local", Address = "Cairo, Egypt", IsActive = true, CreatedAt = now };
+        var sup2 = new Supplier { SupplierName = "Red Sea Medical Supplies", ContactName = "Mona Tarek", Phone = "+20-65-5550-2002", Email = "supply@redseamed-demo.local", Address = "Hurghada, Egypt", IsActive = true, CreatedAt = now };
         db.Suppliers.AddRange(sup1, sup2);
         await db.SaveChangesAsync(ct);
 
@@ -79,7 +79,7 @@ public static class DatabaseSeeder
             {
                 ProductCode = code, Barcode = barcode, BrandName = brand, GenericName = generic,
                 Strength = strength, DosageForm = form, PackSize = pack, UnitOfMeasure = uom,
-                Manufacturer = "Fictional Pharma Labs", Category = cat, PrescriptionClass = rxClass,
+                Manufacturer = "Pharma Labs", Category = cat, PrescriptionClass = rxClass,
                 SalePrice = price, CurrencyCode = CurrencyCodes.Egp, IsActive = true, CreatedAt = now, UpdatedAt = now
             };
             foreach (var a in aliases)
@@ -114,7 +114,7 @@ public static class DatabaseSeeder
             // Prescription medicine
             new Batch { ProductId = products[2].ProductId, SupplierId = sup1.SupplierId, LotNumber = "LOT-AUG-27D", ReceivedDate = today.AddDays(-30), ExpiryDate = today.AddDays(240), QuantityReceived = 25m, QuantityAvailable = 25m, UnitCost = 115.00m, Status = BatchStatuses.Available, CreatedAt = now },
             // Quarantined batch awaiting Admin release approval
-            new Batch { ProductId = products[3].ProductId, SupplierId = sup1.SupplierId, LotNumber = "LOT-BRF-Q1", ReceivedDate = today.AddDays(-10), ExpiryDate = today.AddDays(300), QuantityReceived = 10m, QuantityAvailable = 10m, UnitCost = 41.00m, Status = BatchStatuses.Quarantined, ReleaseRequested = true, ReleaseRequestReason = "Temperature excursion check passed (fictional)", ReleaseRequestedBy = inv.UserId, ReleaseRequestedAt = now.AddHours(-2), CreatedAt = now },
+            new Batch { ProductId = products[3].ProductId, SupplierId = sup1.SupplierId, LotNumber = "LOT-BRF-Q1", ReceivedDate = today.AddDays(-10), ExpiryDate = today.AddDays(300), QuantityReceived = 10m, QuantityAvailable = 10m, UnitCost = 41.00m, Status = BatchStatuses.Quarantined, ReleaseRequested = true, ReleaseRequestReason = "Temperature excursion check passed", ReleaseRequestedBy = inv.UserId, ReleaseRequestedAt = now.AddHours(-2), CreatedAt = now },
             // Non-medicine batch without expiry date
             new Batch { ProductId = products[6].ProductId, SupplierId = sup2.SupplierId, LotNumber = "LOT-THM-01", ReceivedDate = today.AddDays(-25), ExpiryDate = null, QuantityReceived = 15m, QuantityAvailable = 15m, UnitCost = 95.00m, Status = BatchStatuses.Available, CreatedAt = now },
             new Batch { ProductId = products[7].ProductId, SupplierId = sup2.SupplierId, LotNumber = "LOT-CLN-28", ReceivedDate = today.AddDays(-14), ExpiryDate = today.AddDays(500), QuantityReceived = 12m, QuantityAvailable = 8m, UnitCost = 140.00m, Status = BatchStatuses.Available, CreatedAt = now }
@@ -127,13 +127,13 @@ public static class DatabaseSeeder
             db.StockMovements.Add(new StockMovement
             {
                 BatchId = b.BatchId, UserId = inv.UserId, MovementType = StockMovementTypes.Receipt,
-                QuantityDelta = b.QuantityReceived, Reason = "Initial fictional demo seed receipt",
+                QuantityDelta = b.QuantityReceived, Reason = "Opening stock receipt",
                 OccurredAt = now, SourceType = "seed", SourceId = $"seed-batch-{b.BatchId}"
             });
         }
 
-        var prescriber = new Prescriber { DisplayName = "Dr. Tarek Nabil (Fictional)", ProfessionalReference = "DEMO-REG-4021", ContactDetails = "clinic-demo@fictional.local" };
-        var patient = new Patient { DisplayName = "Fictional Patient One", DateOfBirth = new DateOnly(1992, 5, 14), CreatedAt = now, IsActive = true };
+        var prescriber = new Prescriber { DisplayName = "Dr. Tarek Nabil", ProfessionalReference = "DEMO-REG-4021", ContactDetails = "clinic-demo@fictional.local" };
+        var patient = new Patient { DisplayName = "Patient One", DateOfBirth = new DateOnly(1992, 5, 14), CreatedAt = now, IsActive = true };
         db.Prescribers.Add(prescriber);
         db.Patients.Add(patient);
         await db.SaveChangesAsync(ct);
@@ -147,8 +147,7 @@ public static class DatabaseSeeder
         rx.Lines.Add(new PrescriptionLine
         {
             ProductId = products[2].ProductId,
-            PrescribedItemText = "Augmentin 1 g tablets (fictional)",
-            DirectionsText = "As written on fictional demo prescription",
+            PrescribedItemText = "Augmentin 1 g tablets",
             QuantityPrescribed = 2m,
             LineStatus = PrescriptionStatuses.PendingReview
         });
@@ -158,15 +157,15 @@ public static class DatabaseSeeder
         {
             SupplierId = sup1.SupplierId, CreatedBy = inv.UserId, OrderStatus = PurchaseOrderStatuses.Submitted,
             OrderedAt = now.AddDays(-2), ExpectedDeliveryDate = today.AddDays(5), Reference = "PO-DEMO-2026-001",
-            Notes = "Fictional restock order"
+            Notes = "Restock order"
         };
         po.Lines.Add(new PurchaseOrderLine { ProductId = products[4].ProductId, QuantityOrdered = 30m, ExpectedUnitCost = 82.00m, LineStatus = PurchaseOrderLineStatuses.Open });
         db.PurchaseOrders.Add(po);
 
         db.AuditLogs.Add(new AuditLog
         {
-            ActorUserId = admin1.UserId, Action = "system.seeded", TargetType = "system", TargetId = "demo",
-            Reason = "Initialized fictional demo dataset", OccurredAt = now
+            ActorUserId = admin1.UserId, Action = "system.seeded", TargetType = "system", TargetId = "seed",
+            Reason = "Initialized starter data", OccurredAt = now
         });
 
         await db.SaveChangesAsync(ct);

@@ -13,7 +13,7 @@ public sealed class ReportService
 
     public ReportService(IPharmacyDbContext db) => _db = db;
 
-    public async Task<object> GetInventoryReportAsync(decimal lowStockThreshold, int nearExpiryDays, CancellationToken ct)
+    public async Task<object> GetInventoryReportAsync(decimal lowStockThreshold, int nearExpiryDays, CancellationToken ct, bool countsOnly = false)
     {
         var today = CairoClock.TodayInCairo();
         var nearCutoff = today.AddDays(nearExpiryDays);
@@ -31,7 +31,6 @@ public sealed class ReportService
                 saleableQuantity = p.Batches.Where(b => b.IsEligibleForSale(today)).Sum(b => b.QuantityAvailable)
             })
             .Where(x => x.saleableQuantity <= lowStockThreshold)
-            .Select(x => new { x.productId, x.brandName, x.unitOfMeasure, saleableQuantity = Formatting.Quantity(x.saleableQuantity) })
             .ToList();
 
         var nearExpiry = batches
@@ -44,21 +43,70 @@ public sealed class ReportService
             .Select(b => new { batchId = b.BatchId.ToString(), productName = b.Product.BrandName, b.LotNumber, b.Status, expiryDate = b.ExpiryDate.HasValue ? Formatting.Date(b.ExpiryDate.Value) : null, quantityAvailable = Formatting.Quantity(b.QuantityAvailable), b.ReleaseRequested })
             .ToList();
 
+        var generatedAt = Formatting.Timestamp(DateTime.UtcNow);
+        if (countsOnly)
+            return new { generatedAt, lowStockCount = lowStock.Count, nearExpiryCount = nearExpiry.Count, blockedCount = blocked.Count };
+
         var valuation = batches
             .Where(b => b.IsEligibleForSale(today))
             .Sum(b => b.QuantityAvailable * b.UnitCost);
 
         return new
         {
-            generatedAt = Formatting.Timestamp(DateTime.UtcNow),
+            generatedAt,
             currencyCode = CurrencyCodes.Egp,
             saleableValuation = Formatting.Money(valuation),
             lowStockCount = lowStock.Count,
             nearExpiryCount = nearExpiry.Count,
             blockedCount = blocked.Count,
-            lowStock,
+            lowStock = lowStock.Select(x => new { x.productId, x.brandName, x.unitOfMeasure, saleableQuantity = Formatting.Quantity(x.saleableQuantity) }),
             nearExpiry,
             blocked
+        };
+    }
+
+    public async Task<object> GetAdminDashboardAsync(CancellationToken ct)
+    {
+        const int days = 14;
+        var today = CairoClock.TodayInCairo();
+        var firstDay = today.AddDays(1 - days);
+        var start = CairoClock.StartOfDayUtc(firstDay);
+        var end = CairoClock.StartOfDayUtc(today.AddDays(1));
+
+        var sales = await _db.Sales.AsNoTracking()
+            .Where(s => s.CreatedAt >= start && s.CreatedAt < end && s.SaleStatus != SaleStatuses.Voided)
+            .Select(s => new { At = s.CreatedAt, Amount = s.GrandTotal }).ToListAsync(ct);
+        var refunds = await _db.CustomerReturns.AsNoTracking()
+            .Where(r => r.ProcessedAt >= start && r.ProcessedAt < end && r.ReturnStatus == ReturnStatuses.Completed)
+            .Select(r => new { At = r.ProcessedAt, Amount = r.Lines.Sum(l => l.RefundAmount) }).ToListAsync(ct);
+
+        var netByDay = sales.Concat(refunds.Select(r => new { r.At, Amount = -r.Amount }))
+            .GroupBy(x => CairoClock.DateInCairo(x.At))
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+        var orders = await _db.PurchaseOrders.AsNoTracking()
+            .GroupBy(o => o.OrderStatus)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.Status, g => g.Count, ct);
+        var receivedValue = await _db.GoodsReceiptLines.AsNoTracking()
+            .Where(l => l.GoodsReceipt.Status == GoodsReceiptStatuses.Confirmed &&
+                l.GoodsReceipt.ReceivedAt >= start && l.GoodsReceipt.ReceivedAt < end)
+            .SumAsync(l => l.QuantityReceived * l.Batch.UnitCost, ct);
+
+        var grossSales = sales.Sum(s => s.Amount);
+        var totalRefunds = refunds.Sum(r => r.Amount);
+        return new
+        {
+            saleCount = sales.Count,
+            grossSales = Formatting.Money(grossSales),
+            totalRefunds = Formatting.Money(totalRefunds),
+            netSales = Formatting.Money(grossSales - totalRefunds),
+            dailyNetSales = Enumerable.Range(0, days).Select(offset =>
+            {
+                var date = firstDay.AddDays(offset);
+                return new { date = Formatting.Date(date), netSales = Formatting.Money(netByDay.GetValueOrDefault(date)) };
+            }),
+            ordersByStatus = orders,
+            receivedValue = Formatting.Money(receivedValue)
         };
     }
 

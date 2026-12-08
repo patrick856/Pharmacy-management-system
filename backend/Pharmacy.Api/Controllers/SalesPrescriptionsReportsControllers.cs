@@ -135,7 +135,29 @@ public sealed class PrescriptionsController : ControllerBase
 }
 
 [ApiController]
+[Route("api/v1/dashboard")]
+public sealed class DashboardController(ReportService reports, PrescriptionService prescriptions, IConfiguration config) : ControllerBase
+{
+    [HttpGet("admin")]
+    [Authorize(Policy = "AdminOnly")]
+    public async Task<ActionResult<ApiResponse<object>>> Admin(CancellationToken ct) =>
+        Ok(new ApiResponse<object>(await reports.GetAdminDashboardAsync(ct)));
+
+    [HttpGet("pharmacist")]
+    [Authorize(Policy = "PharmacistOnly")]
+    public async Task<ActionResult<ApiResponse<object>>> Pharmacist(CancellationToken ct)
+    {
+        var lowThreshold = config.GetValue<decimal>("Pharmacy:LowStockThreshold", 10m);
+        var nearDays = config.GetValue<int>("Pharmacy:NearExpiryDays", 60);
+        var inventory = await reports.GetInventoryReportAsync(lowThreshold, nearDays, ct, countsOnly: true);
+        var prescriptionsInQueue = await prescriptions.GetAggregateQueueAsync(ct, activeOnly: true);
+        return Ok(new ApiResponse<object>(new { inventory, prescriptionsInQueue }));
+    }
+}
+
+[ApiController]
 [Route("api/v1/reports")]
+[Authorize(Policy = "AdminOnly")]
 public sealed class ReportsController : ControllerBase
 {
     private readonly ReportService _reports;
@@ -150,7 +172,6 @@ public sealed class ReportsController : ControllerBase
     }
 
     [HttpGet("inventory")]
-    [Authorize(Policy = "AnyRole")]
     public async Task<ActionResult<ApiResponse<object>>> Inventory(CancellationToken ct)
     {
         var lowThreshold = _config.GetValue<decimal>("Pharmacy:LowStockThreshold", 10m);
@@ -159,17 +180,14 @@ public sealed class ReportsController : ControllerBase
     }
 
     [HttpGet("purchasing")]
-    [Authorize(Policy = "AdminOrPharmacist")]
     public async Task<ActionResult<ApiResponse<object>>> Purchasing([FromQuery] bool details, [FromQuery] long? supplierId, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct) =>
         Ok(new ApiResponse<object>(await _reports.GetPurchasingReportAsync(from, to, ct, details, supplierId)));
 
     [HttpGet("sales")]
-    [Authorize(Policy = "AdminOrPharmacist")]
     public async Task<ActionResult<ApiResponse<object>>> Sales([FromQuery] bool details, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct) =>
         Ok(new ApiResponse<object>(await _reports.GetSalesReportAsync(from, to, ct, details)));
 
     [HttpGet("prescription-work-queue")]
-    [Authorize(Policy = "AdminOrPharmacist")]
     public async Task<ActionResult<ApiResponse<PrescriptionAggregateQueueDto>>> PrescriptionWorkQueue(CancellationToken ct) =>
         Ok(new ApiResponse<PrescriptionAggregateQueueDto>(await _prescriptions.GetAggregateQueueAsync(ct)));
 }

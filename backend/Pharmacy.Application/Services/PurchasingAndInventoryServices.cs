@@ -85,7 +85,7 @@ public sealed class PurchasingService
         if (supplierId.HasValue) q = q.Where(po => po.SupplierId == supplierId.Value);
 
         int total = await q.CountAsync(ct);
-        var list = await q.OrderByDescending(po => po.OrderedAt)
+        var list = await q.OrderByDescending(po => po.OrderedAt).ThenByDescending(po => po.PurchaseOrderId)
             .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
 
         return (list.Select(MapOrder).ToList(), new PagedMeta(page, pageSize, total));

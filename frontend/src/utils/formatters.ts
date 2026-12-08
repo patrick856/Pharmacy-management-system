@@ -4,6 +4,10 @@ export function formatEgp(amount: string | number): string {
   return `${num.toFixed(2)} EGP`;
 }
 
+export function formatProductSnapshot(description: string): string {
+  return description.replace(/ Demo(?= |$)/u, '');
+}
+
 export function formatCairoTime(isoUtc?: string | null): string {
   if (!isoUtc) return '—';
   const date = new Date(isoUtc);

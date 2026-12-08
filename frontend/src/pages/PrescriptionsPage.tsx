@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { pharmacyApi } from '../services/pharmacyApi';
 import pageStyles from '../styles/PageUI.module.css';
 import type { PrescriptionDetail, ProductSummary } from '../types/api';
-import { createIdempotencyKey } from '../utils/formatters';
+import { createIdempotencyKey, formatProductSnapshot } from '../utils/formatters';
 
 const REVIEW_OUTCOME_LABEL: Record<string, string> = {
   ready: 'Mark Ready',
@@ -41,8 +41,8 @@ function PrescriptionLineFields({ line, products, onChange }: {
       <label>
         Catalogue product
         <select value={line.productId} required={!canKeepUnmatched} onChange={(e) => onChange({ ...line, productId: e.target.value })}>
-          <option value="">{canKeepUnmatched ? `${line.existingItem} (unmatched)` : 'Select product'}</option>
-          {line.productId && !hasSelectedOption && <option value={line.productId}>{line.existingItem ?? `Product #${line.productId}`}</option>}
+          <option value="">{canKeepUnmatched ? `${formatProductSnapshot(line.existingItem ?? '')} (unmatched)` : 'Select product'}</option>
+          {line.productId && !hasSelectedOption && <option value={line.productId}>{formatProductSnapshot(line.existingItem ?? `Product #${line.productId}`)}</option>}
           {products.map((product) => <option key={product.id} value={product.id}>{productOptionLabel(product)}</option>)}
         </select>
       </label>
@@ -238,7 +238,7 @@ export function PrescriptionsPage() {
           <form onSubmit={createPrescription}>
             <div className="inline-fields">
               <label style={{ flex: '1 1 240px' }}>
-                Patient name (fictional) *
+                Patient name *
                 <input id="rx-patient" value={patientName} onChange={(e) => setPatientName(e.target.value)} required />
               </label>
             </div>
@@ -305,7 +305,7 @@ export function PrescriptionsPage() {
                       {rx.flags.map((flag) => <div className="alert alert-warning" key={flag}>{flag}</div>)}
                       {rx.lines.map((l) => (
                         <div key={l.id} style={{ marginBottom: 6 }}>
-                          <strong>{l.prescribedItemText}</strong> — Prescribed: {l.quantityPrescribed}, Dispensed: {l.quantityDispensed}, Remaining: {l.quantityRemaining}
+                          <strong>{formatProductSnapshot(l.prescribedItemText)}</strong> — Prescribed: {l.quantityPrescribed}, Dispensed: {l.quantityDispensed}, Remaining: {l.quantityRemaining}
                           {l.directionsText && <div><small>Notes: {l.directionsText}</small></div>}
                         </div>
                       ))}
@@ -323,7 +323,7 @@ export function PrescriptionsPage() {
                         {(rx.prescriptionStatus === 'ready' || rx.prescriptionStatus === 'partially_dispensed') && (
                           rx.lines.filter((line) => Number(line.quantityRemaining) > 0).map((line) => (
                             <button key={line.id} type="button" className="btn btn-primary" onClick={() => startDispense(rx, line)}>
-                              Dispense {line.prescribedItemText} (FEFO)
+                              Dispense {formatProductSnapshot(line.prescribedItemText)} (FEFO)
                             </button>
                           ))
                         )}
@@ -361,7 +361,7 @@ export function PrescriptionsPage() {
       <PromptDialog
         open={canManagePrescriptions && Boolean(dispenseModal)}
         title="Dispense Prescription Line (FEFO)"
-        subtitle={dispenseModal ? `Rx #${dispenseModal.rx.id} · ${dispenseModal.line.prescribedItemText} (Remaining: ${dispenseModal.line.quantityRemaining})` : undefined}
+        subtitle={dispenseModal ? `Rx #${dispenseModal.rx.id} · ${formatProductSnapshot(dispenseModal.line.prescribedItemText)} (Remaining: ${dispenseModal.line.quantityRemaining})` : undefined}
         label="Quantity to dispense *"
         inputType="number"
         min="0.001"

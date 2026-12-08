@@ -1,0 +1,42 @@
+.productPicker {
+  position: relative;
+  flex: 1 1 16rem;
+}
+
+.productPicker small {
+  display: block;
+  color: var(--color-text-muted);
+}
+
+.productResults {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  z-index: 2;
+  max-height: 17rem;
+  overflow-y: auto;
+  margin: 0.25rem 0 0;
+  padding: 0.25rem;
+  list-style: none;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 12px #0002;
+}
+
+.productResults button {
+  width: 100%;
+  padding: 0.55rem;
+  text-align: start;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.productResults button:hover,
+.productResults button:focus-visible {
+  background: var(--color-primary);
+  color: white;
+}

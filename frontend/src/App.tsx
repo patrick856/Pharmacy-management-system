@@ -1,5 +1,5 @@
 import { ReportDetailPage } from './pages/ReportDetailPage';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CheckoutPage } from './pages/CheckoutPage';
@@ -25,9 +25,9 @@ function ProtectedRoutes() {
   return <Layout />;
 }
 
-function AdminBatchesRoute() {
+function AdminRoutes() {
   const { user } = useAuth();
-  return user?.role === 'Admin' ? <BatchesPage /> : <Navigate to="/" replace />;
+  return user?.role === 'Admin' ? <Outlet /> : <Navigate to="/" replace />;
 }
 
 export function App() {
@@ -43,11 +43,13 @@ export function App() {
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/sales" element={<SalesPage />} />
             <Route path="/prescriptions" element={<PrescriptionsPage />} />
-            <Route path="/batches" element={<AdminBatchesRoute />} />
-            <Route path="/reports/:kind" element={<ReportDetailPage />} />
+            <Route element={<AdminRoutes />}>
+              <Route path="/batches" element={<BatchesPage />} />
+              <Route path="/reports" element={<ReportsPage />} />
+              <Route path="/reports/:kind" element={<ReportDetailPage />} />
+            </Route>
             <Route path="/suppliers" element={<SuppliersPage />} />
             <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
-            <Route path="/reports" element={<ReportsPage />} />
             <Route path="/users" element={<UsersPage />} />
             <Route path="/audit-logs" element={<AuditLogsPage />} />
           </Route>

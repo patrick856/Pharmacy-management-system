@@ -209,9 +209,15 @@ public static class CairoClock
         }
     }
 
-    public static DateOnly TodayInCairo()
+    public static DateOnly TodayInCairo() => DateInCairo(DateTime.UtcNow);
+
+    public static DateOnly DateInCairo(DateTime utc) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utc, CairoTz));
+
+    public static DateTime StartOfDayUtc(DateOnly day)
     {
-        var cairoNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, CairoTz);
-        return DateOnly.FromDateTime(cairoNow);
+        var local = day.ToDateTime(TimeOnly.MinValue);
+        if (CairoTz.IsInvalidTime(local)) local = local.AddHours(1);
+        return TimeZoneInfo.ConvertTimeToUtc(local, CairoTz);
     }
 }

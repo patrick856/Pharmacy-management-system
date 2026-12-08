@@ -1,12 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PromptDialog } from '../components/Modal';
 import { EmptyState, LoadingSkeleton, PageHeader, SectionCard, StatCard } from '../components/PageUI';
+import { productOptionLabel } from '../components/ProductOptionsSearch';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { pharmacyApi } from '../services/pharmacyApi';
 import pageStyles from '../styles/PageUI.module.css';
+import styles from './PurchaseOrdersPage.module.css';
 import type { ProductSummary, PurchaseOrder, Supplier } from '../types/api';
-import { createIdempotencyKey } from '../utils/formatters';
+import { createIdempotencyKey, formatCairoTime } from '../utils/formatters';
+
+interface DraftOrderLine {
+  productId: string;
+  productName: string;
+  quantityOrdered: string;
+  expectedUnitCost?: string;
+}
 
 // UI-07 & UI-08: Purchase Orders & Goods Receiving
 export function PurchaseOrdersPage() {
@@ -15,11 +25,13 @@ export function PurchaseOrdersPage() {
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
-  const [products, setProducts] = useState<ProductSummary[]>([]);
+  const [productQuery, setProductQuery] = useState('');
+  const [selectedProduct, setSelectedProduct] = useState<ProductSummary | null>(null);
+  const [productResults, setProductResults] = useState<ProductSummary[]>([]);
+  const [productSearchStatus, setProductSearchStatus] = useState('');
   const [supplierId, setSupplierId] = useState('');
-  const [productId, setProductId] = useState('');
   const [quantity, setQuantity] = useState('1');
-  const [draftLines, setDraftLines] = useState<Array<{ productId: string; quantityOrdered: string; expectedUnitCost?: string }>>([]);
+  const [draftLines, setDraftLines] = useState<DraftOrderLine[]>([]);
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [orderNotes, setOrderNotes] = useState('');
   const [savingOrder, setSavingOrder] = useState(false);
@@ -28,32 +40,72 @@ export function PurchaseOrdersPage() {
   const [confirmingReceipt, setConfirmingReceipt] = useState(false);
   const [cancellingOrder, setCancellingOrder] = useState<PurchaseOrder | null>(null);
   const [receiveFields, setReceiveFields] = useState<Record<string, { quantity: string; lotNumber: string; expiryDate: string; unitCost: string; discrepancyReason: string }>>({});
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [filters, setFilters] = useSearchParams();
+  const supplierFilter = filters.get('supplierId') ?? '';
+  const statusFilter = filters.get('status') ?? 'all';
+  const [orderPage, setOrderPage] = useState(1);
+  const [orderPages, setOrderPages] = useState(1);
+  const requestNumber = useRef(0);
   const [search, setSearch] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = () => {
+  const load = useCallback(() => {
+    const request = ++requestNumber.current;
     setLoading(true);
-    return pharmacyApi.listPurchaseOrders()
-      .then((r) => setOrders(r.data))
-      .catch((e) => setError(e instanceof Error ? e.message : 'Could not load purchase orders.'))
-      .finally(() => setLoading(false));
-  };
+    return pharmacyApi.listPurchaseOrders(statusFilter === 'all' ? '' : statusFilter, supplierFilter, orderPage)
+      .then(({ data, meta }) => {
+        if (request !== requestNumber.current) return;
+        setOrders(data);
+        setOrderPages(meta ? Math.max(1, Math.ceil(meta.totalItems / meta.pageSize)) : 1);
+      })
+      .catch((e) => { if (request === requestNumber.current) setError(e instanceof Error ? e.message : 'Could not load purchase orders.'); })
+      .finally(() => { if (request === requestNumber.current) setLoading(false); });
+  }, [statusFilter, supplierFilter, orderPage]);
 
   useEffect(() => {
     void load();
+    return () => { requestNumber.current++; };
+  }, [load]);
+
+  useEffect(() => {
     pharmacyApi.listSuppliers().then((r) => setSuppliers(r.data.filter((s) => s.isActive))).catch((e) => setError(e.message));
-    pharmacyApi.listProducts().then((r) => setProducts(r.data.filter((p) => p.isActive))).catch((e) => setError(e.message));
   }, []);
 
+  useEffect(() => {
+    const term = productQuery.trim();
+    if (!term || selectedProduct) return;
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const { data } = await pharmacyApi.searchProducts(term, 'partial', '', true, 10);
+        if (!active) return;
+        setProductResults(data.items);
+        setProductSearchStatus(data.items.length ? '' : 'No matching products.');
+      } catch (e) {
+        if (active) setProductSearchStatus(e instanceof Error ? e.message : 'Could not search products.');
+      }
+    }, 250);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [productQuery, selectedProduct]);
+
+  function changeProductQuery(query: string) {
+    setSelectedProduct(null);
+    setProductQuery(query);
+    setProductResults([]);
+    setProductSearchStatus(query.trim() ? 'Searching products…' : '');
+  }
+
   function resetOrderLine() {
-    setProductId('');
+    changeProductQuery('');
     setQuantity('1');
   }
 
-  function readOrderLine() {
-    if (!productId) {
+  function readOrderLine(): DraftOrderLine | null {
+    if (!selectedProduct) {
       setSaveError('Select a product for the order.');
       return null;
     }
@@ -62,7 +114,7 @@ export function PurchaseOrdersPage() {
       setSaveError('Enter a quantity of at least 0.001.');
       return null;
     }
-    return { productId, quantityOrdered: quantity };
+    return { productId: selectedProduct.id, productName: productOptionLabel(selectedProduct), quantityOrdered: quantity };
   }
 
   async function saveOrder(e: React.FormEvent) {
@@ -70,9 +122,11 @@ export function PurchaseOrdersPage() {
     if (savingOrder) return;
     setSaveError(null);
 
-    const pendingLine = productId ? readOrderLine() : null;
-    if (productId && !pendingLine) return;
-    const lines = pendingLine ? [...draftLines, pendingLine] : draftLines;
+    const hasPendingLine = Boolean(selectedProduct || productQuery.trim());
+    const pendingLine = hasPendingLine ? readOrderLine() : null;
+    if (hasPendingLine && !pendingLine) return;
+    const lines = (pendingLine ? [...draftLines, pendingLine] : draftLines)
+      .map(({ productId, quantityOrdered, expectedUnitCost }) => ({ productId, quantityOrdered, expectedUnitCost }));
     if (!lines.length) {
       setSaveError('Select at least one product for the order.');
       return;
@@ -159,7 +213,6 @@ export function PurchaseOrdersPage() {
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
     return orders.filter((po) => {
-      if (statusFilter !== 'all' && po.orderStatus !== statusFilter) return false;
       if (!q) return true;
       return (
         po.id.toLowerCase().includes(q) ||
@@ -167,7 +220,7 @@ export function PurchaseOrdersPage() {
         po.lines.some((l) => l.productName.toLowerCase().includes(q))
       );
     });
-  }, [orders, statusFilter, search]);
+  }, [orders, search]);
 
   const draftCount = orders.filter((o) => o.orderStatus === 'draft').length;
   const openCount = orders.filter((o) => o.orderStatus === 'submitted' || o.orderStatus === 'partially_received').length;
@@ -185,7 +238,7 @@ export function PurchaseOrdersPage() {
       {msg && <div className="alert alert-success" style={{ marginBottom: 0 }}>{msg}</div>}
 
       <section className={pageStyles.kpiGrid} aria-label="Purchase order summary">
-        <StatCard label="Total Orders" value={orders.length} tone="primary" />
+        <StatCard label="Orders on This Page" value={orders.length} tone="primary" />
         <StatCard label="Drafts" value={draftCount} hint="Editable before submission" tone="neutral" />
         <StatCard label="Awaiting Delivery" value={openCount} hint="Submitted or partial" tone={openCount > 0 ? 'warn' : 'success'} />
         <StatCard label="Fully Received" value={receivedCount} tone="success" />
@@ -198,9 +251,32 @@ export function PurchaseOrdersPage() {
               <label>Supplier <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} required disabled={Boolean(editingOrderId)}>
                 <option value="">Select supplier</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplierName}</option>)}
               </select></label>
-              <label>Product <select value={productId} onChange={(e) => setProductId(e.target.value)}>
-                <option value="">Select product</option>{products.map((p) => <option key={p.id} value={p.id}>{p.brandName} {p.strength}</option>)}
-              </select></label>
+              <div className={styles.productPicker}>
+                <label>
+                  Search products
+                  <input type="search" value={productQuery} placeholder="Enter a product name…"
+                    onChange={(e) => changeProductQuery(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !selectedProduct) e.preventDefault(); }} />
+                </label>
+                {productSearchStatus && <small role="status">{productSearchStatus}</small>}
+                {selectedProduct && <small role="status">Selected: {selectedProduct.brandName}</small>}
+                {productResults.length > 0 && (
+                  <ul className={styles.productResults} aria-label="Matching products">
+                    {productResults.map((product) => (
+                      <li key={product.id}>
+                        <button type="button" onClick={() => {
+                          setSelectedProduct(product);
+                          setProductQuery(productOptionLabel(product));
+                          setProductResults([]);
+                          setSaveError(null);
+                        }}>
+                          {productOptionLabel(product)}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
               <label>Quantity <input aria-label="Order quantity" type="number" min="0.001" step="0.001" value={quantity} onChange={(e) => setQuantity(e.target.value)} /></label>
               <button type="button" className="btn" onClick={addOrderLine}>Add line</button>
             </div>
@@ -212,7 +288,7 @@ export function PurchaseOrdersPage() {
                 <strong>Draft Lines ({draftLines.length})</strong>
                 {draftLines.map((line, i) => (
                   <div key={`${line.productId}-${i}`} style={{ fontSize: '0.9rem' }}>
-                    {products.find((p) => p.id === line.productId)?.brandName ?? `Product #${line.productId}`} - {line.quantityOrdered}
+                    {line.productName} - {line.quantityOrdered}
                   </div>
                 ))}
               </div>
@@ -276,10 +352,11 @@ export function PurchaseOrdersPage() {
         <LoadingSkeleton cards={0} />
       ) : (
         <SectionCard
-          title="Purchase Orders"
+          title={supplierFilter ? 'Supplier Purchase Log' : 'Purchase Orders'}
           count={filteredOrders.length}
           actions={
             <>
+              {supplierFilter && <Link to="/suppliers" className="btn">Back to Suppliers</Link>}
               <input
                 type="search"
                 aria-label="Search purchase orders"
@@ -290,7 +367,13 @@ export function PurchaseOrdersPage() {
               <select
                 aria-label="Filter purchase orders by status"
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
+                onChange={(e) => {
+                  setOrderPage(1);
+                  const next = new URLSearchParams(filters);
+                  if (e.target.value === 'all') next.delete('status');
+                  else next.set('status', e.target.value);
+                  setFilters(next);
+                }}
               >
                 <option value="all">All statuses</option>
                 <option value="draft">Draft</option>
@@ -311,12 +394,13 @@ export function PurchaseOrdersPage() {
           ) : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>PO #</th><th>Supplier</th><th>Status</th><th>Lines</th>{canManageOrders && <th>Actions</th>}</tr></thead>
+                <thead><tr><th>PO #</th><th>Supplier</th><th>Order Date</th><th>Status</th><th>Lines</th>{canManageOrders && <th>Actions</th>}</tr></thead>
                 <tbody>
                   {filteredOrders.map((po) => (
                     <tr key={po.id}>
                       <td><strong>#{po.id}</strong></td>
                       <td>{po.supplierName}</td>
+                      <td>{formatCairoTime(po.orderedAt)}</td>
                       <td><StatusBadge status={po.orderStatus} /></td>
                       <td>
                         {po.lines.map((l) => (
@@ -331,7 +415,7 @@ export function PurchaseOrdersPage() {
                                 setEditingOrderId(po.id); setSupplierId(po.supplierId); setOrderNotes(po.notes ?? '');
                                 setSaveError(null);
                                 resetOrderLine();
-                                setDraftLines(po.lines.map((l) => ({ productId: l.productId, quantityOrdered: l.quantityOrdered, expectedUnitCost: l.expectedUnitCost })));
+                                setDraftLines(po.lines.map((l) => ({ productId: l.productId, productName: l.productName, quantityOrdered: l.quantityOrdered, expectedUnitCost: l.expectedUnitCost })));
                               }}>Edit Draft</button>
                               <button type="button" className="btn btn-danger" onClick={() => setCancellingOrder(po)}>Cancel Order</button>
                               <button type="button" className="btn btn-primary" onClick={async () => { try { await pharmacyApi.submitPurchaseOrder(po.id); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Submit failed.'); } }}>
@@ -353,6 +437,13 @@ export function PurchaseOrdersPage() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {orderPages > 1 && (
+            <div className="row-actions">
+              <button type="button" className="btn" disabled={loading || orderPage === 1} onClick={() => setOrderPage(orderPage - 1)}>Previous</button>
+              <span>Page {orderPage} of {orderPages}</span>
+              <button type="button" className="btn" disabled={loading || orderPage >= orderPages} onClick={() => setOrderPage(orderPage + 1)}>Next</button>
             </div>
           )}
         </SectionCard>

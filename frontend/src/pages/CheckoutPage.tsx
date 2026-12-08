@@ -6,7 +6,7 @@ import { ApiClientError } from '../services/apiClient';
 import { pharmacyApi } from '../services/pharmacyApi';
 import pageStyles from '../styles/PageUI.module.css';
 import type { ProductSummary, Sale } from '../types/api';
-import { createIdempotencyKey, formatCairoTime, formatEgp } from '../utils/formatters';
+import { createIdempotencyKey, formatCairoTime, formatEgp, formatProductSnapshot } from '../utils/formatters';
 
 interface BasketItem {
   product: ProductSummary;
@@ -112,7 +112,7 @@ export function CheckoutPage() {
               <tbody>
                 {completedSale.lines.map((l) => (
                   <tr key={l.id}>
-                    <td><strong>{l.descriptionSnapshot}</strong></td>
+                    <td><strong>{formatProductSnapshot(l.descriptionSnapshot)}</strong></td>
                     <td style={{ textAlign: 'right' }}>{l.quantity}</td>
                     <td style={{ textAlign: 'right' }}>{formatEgp(l.unitPriceSnapshot)}</td>
                     <td style={{ textAlign: 'right' }}><strong>{formatEgp(l.lineTotal)}</strong></td>

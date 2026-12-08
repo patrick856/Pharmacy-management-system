@@ -4,7 +4,7 @@ import { App } from '../App';
 import type { CurrentUser } from '../types/api';
 
 const pharmacist: CurrentUser = {
-  id: '2', username: 'sara', fullName: 'Demo Pharmacist', role: 'Pharmacist',
+  id: '2', username: 'demo.pharmacist', fullName: 'Salma El-Sayed (Demo Pharmacist)', role: 'Pharmacist',
 };
 
 function unauthorized(message: string) {
@@ -31,6 +31,28 @@ it('redirects a pharmacist to sign-in when a page request gets an expired-sessio
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
 });
 
+it.each(['/reports', '/reports/sales'])('redirects pharmacists from %s without requesting reports', async (path) => {
+  window.history.replaceState(null, '', path);
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.endsWith('/auth/me')) return Response.json({ data: pharmacist });
+    if (url.endsWith('/dashboard/pharmacist')) return Response.json({
+      data: {
+        inventory: { lowStockCount: 0, nearExpiryCount: 0, blockedCount: 0 },
+        prescriptionsInQueue: { totalCount: 0, countsByStatus: {} },
+      },
+    });
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: 'Pharmacist Dashboard' })).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/');
+  expect(screen.queryByRole('link', { name: /reports/i })).not.toBeInTheDocument();
+  expect(fetchMock.mock.calls.map(([url]) => url)).not.toEqual(expect.arrayContaining([expect.stringContaining('/reports')]));
+});
+
 it('rechecks the session when the pharmacist returns to the app and keeps sign-in errors on the form', async () => {
   window.history.replaceState(null, '', '/sales');
   let expired = false;
@@ -46,6 +68,8 @@ it('rechecks the session when the pharmacist returns to the app and keeps sign-i
 
   render(<App />);
   expect(await screen.findByRole('heading', { name: 'Sales Ledger' })).toBeInTheDocument();
+  expect(screen.getByText('Salma El-Sayed')).toBeInTheDocument();
+  expect(screen.queryByText('Salma El-Sayed (Demo Pharmacist)')).not.toBeInTheDocument();
   expired = true;
   fireEvent.focus(window);
 

@@ -18,6 +18,7 @@ vi.mock('../context/AuthContext', () => ({
 vi.mock('../services/pharmacyApi', () => ({
   pharmacyApi: {
     getInventoryReport: vi.fn(),
+    getAdminDashboard: vi.fn(),
     approveRelease: vi.fn(),
     getSalesReport: vi.fn(),
     getPurchasingReport: vi.fn(),
@@ -126,6 +127,9 @@ describe('Reports UI', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(pharmacyApi.getInventoryReport).mockResolvedValue({ data: mockInventory });
+    vi.mocked(pharmacyApi.getAdminDashboard).mockResolvedValue({
+      data: { ...mockSales, dailyNetSales: [], ordersByStatus: {}, receivedValue: '0.00' },
+    });
     vi.mocked(pharmacyApi.getSalesReport).mockResolvedValue({ data: mockSales });
     vi.mocked(pharmacyApi.getPurchasingReport).mockResolvedValue({ data: mockPurchasing });
     vi.mocked(pharmacyApi.getPrescriptionWorkQueueReport).mockResolvedValue({ data: mockRxQueue });

@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { pharmacyApi } from '../services/pharmacyApi';
 import pageStyles from '../styles/PageUI.module.css';
 import type { Sale } from '../types/api';
-import { formatCairoTime, formatEgp } from '../utils/formatters';
+import { formatCairoTime, formatEgp, formatProductSnapshot } from '../utils/formatters';
 
 // UI-11: Sales & Returns
 export function SalesPage() {
@@ -194,7 +194,7 @@ export function SalesPage() {
               <tbody>
                 {viewingSale.lines.map((line) => (
                   <tr key={line.id}>
-                    <td>{line.descriptionSnapshot}</td>
+                    <td>{formatProductSnapshot(line.descriptionSnapshot)}</td>
                     <td>{line.quantity}</td>
                     <td>{formatEgp(line.unitPriceSnapshot)}</td>
                     <td>{formatEgp(line.lineTotal)}</td>
@@ -227,7 +227,7 @@ export function SalesPage() {
                 }}
               >
                 {returnSale.lines.map((l) => (
-                  <option key={l.id} value={l.id}>{l.descriptionSnapshot} — sold {l.quantity}</option>
+                  <option key={l.id} value={l.id}>{formatProductSnapshot(l.descriptionSnapshot)} — sold {l.quantity}</option>
                 ))}
               </select>
             </div>

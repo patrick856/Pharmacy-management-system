@@ -1,9 +1,11 @@
 import { apiFetch } from './apiClient';
 import type {
+  AdminDashboard,
   AuditLogDto,
   Batch,
   CurrentUser,
   InventoryReport,
+  PharmacistDashboard,
   PrescriptionAggregateQueue,
   PrescriptionDetail,
   ProductSearchResponse,
@@ -84,8 +86,12 @@ export const pharmacyApi = {
     apiFetch<Supplier>('/suppliers', { method: 'POST', body: JSON.stringify(payload) }),
   updateSupplier: (id: string, payload: Record<string, unknown>) =>
     apiFetch<Supplier>(`/suppliers/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
-  listPurchaseOrders: (status = '') =>
-    apiFetch<PurchaseOrder[]>(`/purchase-orders${status ? `?status=${status}` : ''}`),
+  listPurchaseOrders: (status = '', supplierId = '', page = 1) => {
+    const params = new URLSearchParams({ page: String(page) });
+    if (status) params.set('status', status);
+    if (supplierId) params.set('supplierId', supplierId);
+    return apiFetch<PurchaseOrder[]>(`/purchase-orders?${params.toString()}`);
+  },
   getPurchaseOrder: (id: string) => apiFetch<PurchaseOrder>(`/purchase-orders/${id}`),
   createPurchaseOrder: (payload: Record<string, unknown>) =>
     apiFetch<PurchaseOrder>('/purchase-orders', { method: 'POST', body: JSON.stringify(payload) }),
@@ -150,6 +156,8 @@ export const pharmacyApi = {
     }),
 
   // Reports & Admin
+  getAdminDashboard: () => apiFetch<AdminDashboard>('/dashboard/admin'),
+  getPharmacistDashboard: () => apiFetch<PharmacistDashboard>('/dashboard/pharmacist'),
   getInventoryReport: () => apiFetch<InventoryReport>('/reports/inventory'),
   getPurchasingReport: (from = '', to = '', options: { details?: boolean; supplierId?: string } = {}) => {
     const params = new URLSearchParams();

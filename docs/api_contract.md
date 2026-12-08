@@ -227,7 +227,7 @@ The backend derives the actor from authentication. It validates the batch status
 | `GET /sales/{saleId}` | Admin, Pharmacist | Read permitted sale/receipt details. |
 | `POST /sales/{saleId}/returns` | Admin, Pharmacist | Create a linked refund/return and record stock disposition. |
 | `POST /sales/{saleId}/void` | Admin, Pharmacist | Void a completed sale with no prior returns, with a reason and linked reversal. |
-| `GET /reports/sales` | Admin, Pharmacist | View role-permitted sales summary. |
+| `GET /reports/sales` | Admin | View sales summary. |
 
 Checkout request example:
 
@@ -275,7 +275,7 @@ The backend confirms quantities/amounts against the original sale and previous r
 | `POST /prescriptions/{prescriptionId}/review` | Pharmacist | Record review outcome or clarification status. |
 | `POST /prescriptions/{prescriptionId}/dispenses` | Pharmacist | Record full/partial dispense, allocations, and stock movements atomically. |
 | `POST /prescriptions/{prescriptionId}/cancel` | Pharmacist | Cancel an eligible prescription with a reason. |
-| `GET /reports/prescription-work-queue` | Pharmacist; Admin aggregate only | View role-permitted operational queue summary. |
+| `GET /reports/prescription-work-queue` | Admin | View aggregate queue counts by status. |
 
 The queue form sends a catalogue product and quantity per line, with optional notes in `directionsText`. The server supplies the product description when `prescribedItemText` is omitted and defaults an omitted source to `manual_entry`.
 
@@ -333,10 +333,12 @@ The backend validates prescription state, remaining quantity, batch eligibility,
 
 | Method and path | Allowed roles | Purpose |
 |---|---|---|
-| `GET /reports/inventory` | Admin, Inventory; Pharmacist limited summary | Stock balances, low stock, expiry, quarantine, and recall report. |
-| `GET /reports/purchasing` | Admin, Inventory | Purchase order, supplier, and receipt summary. |
-| `GET /reports/sales` | Admin, Pharmacist | Sales/refund totals with role-appropriate detail. |
-| `GET /reports/prescription-work-queue` | Pharmacist; Admin aggregate only | Prescription workflow counts/statuses; no clinical details for Admin. |
+| `GET /reports/inventory` | Admin | Stock balances, low stock, expiry, quarantine, and recall report. |
+| `GET /reports/purchasing` | Admin | Purchase order, supplier, and receipt summary. |
+| `GET /reports/sales` | Admin | Sales and refund totals and details. |
+| `GET /reports/prescription-work-queue` | Admin | Aggregate prescription counts by status. |
+| `GET /dashboard/admin` | Admin | Sales, refunds, and confirmed delivery value over 14 Cairo calendar days, plus all-time order counts by status. |
+| `GET /dashboard/pharmacist` | Pharmacist | Inventory counts and active prescription queue counts. |
 | `GET /audit-logs` | Admin | Filter audit events by date, actor, action, and target. |
 
 Reports accept agreed filters such as `from`, `to`, `status`, `productId`, and pagination. Validate that `from` is not after `to`. The backend derives report totals from persisted records and limits details by role.

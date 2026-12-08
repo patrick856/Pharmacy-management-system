@@ -32,6 +32,8 @@ vi.mock('../context/AuthContext', () => ({
 vi.mock('../services/pharmacyApi', () => ({
   pharmacyApi: {
     getInventoryReport: vi.fn(),
+    getAdminDashboard: vi.fn(),
+    getPharmacistDashboard: vi.fn(),
     getSalesReport: vi.fn(),
     getPrescriptionWorkQueueReport: vi.fn(),
     listBatches: vi.fn(),
@@ -39,6 +41,7 @@ vi.mock('../services/pharmacyApi', () => ({
     listSuppliers: vi.fn(),
     updateSupplier: vi.fn(),
     listProducts: vi.fn(),
+    searchProducts: vi.fn(),
     getProduct: vi.fn(),
     updateProduct: vi.fn(),
     listPurchaseOrders: vi.fn(),
@@ -72,19 +75,22 @@ describe('Redesigned Pages Across Roles', () => {
         blocked: [],
       },
     });
-    vi.mocked(pharmacyApi.getSalesReport).mockResolvedValue({
+    vi.mocked(pharmacyApi.getAdminDashboard).mockResolvedValue({
       data: {
-        generatedAt: '2026-12-08T16:13:00Z',
-        currencyCode: 'EGP',
         saleCount: 4,
         grossSales: '800.00',
-        totalRefunds: '0.00',
-        netSales: '800.00',
-        totalsByPaymentMethod: { cash: '800.00' },
+        totalRefunds: '25.00',
+        netSales: '775.00',
+        dailyNetSales: [{ date: '2026-12-07', netSales: '800.00' }, { date: '2026-12-08', netSales: '-25.00' }],
+        ordersByStatus: { submitted: 1, partially_received: 2 },
+        receivedValue: '250.00',
       },
     });
-    vi.mocked(pharmacyApi.getPrescriptionWorkQueueReport).mockResolvedValue({
-      data: { totalCount: 3, countsByStatus: { pending_review: 2, ready: 1 } },
+    vi.mocked(pharmacyApi.getPharmacistDashboard).mockResolvedValue({
+      data: {
+        inventory: { generatedAt: '2026-12-08T16:13:00Z', lowStockCount: 1, nearExpiryCount: 1, blockedCount: 0 },
+        prescriptionsInQueue: { totalCount: 3, countsByStatus: { pending_review: 2, ready: 1 } },
+      },
     });
     vi.mocked(pharmacyApi.listBatches).mockResolvedValue({
       data: [
@@ -187,7 +193,11 @@ describe('Redesigned Pages Across Roles', () => {
     expect(await screen.findByText('Admin Dashboard')).toBeInTheDocument();
     expect(await screen.findByText('Saleable Valuation')).toBeInTheDocument();
     expect(screen.getByText('5000.00 EGP')).toBeInTheDocument();
-    expect(screen.getByText('Net Sales')).toBeInTheDocument();
+    expect(await screen.findByText('Net Sales')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Daily net sales' })).toBeInTheDocument();
+    expect(screen.getByLabelText('8 Dec: -25.00 EGP')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Partially Received/ })).toHaveAttribute('href', '/purchase-orders?status=partially_received');
+    expect(screen.queryByText('Report Deep Links')).not.toBeInTheDocument();
     expect(screen.queryByText('Prescriptions in Queue')).not.toBeInTheDocument();
     expect(screen.queryByText('Prescription Queue Distribution')).not.toBeInTheDocument();
     expect(pharmacyApi.getPrescriptionWorkQueueReport).not.toHaveBeenCalled();
@@ -202,11 +212,13 @@ describe('Redesigned Pages Across Roles', () => {
 
     expect(await screen.findByText('Pharmacist Dashboard')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Checkout (POS)' })).toBeInTheDocument();
-    expect(screen.getByText('Low Stock Items')).toBeInTheDocument();
+    expect(await screen.findByText('Low Stock Items')).toBeInTheDocument();
     expect(screen.queryByText('Saleable Valuation')).not.toBeInTheDocument();
     expect(screen.queryByText('Net Sales')).not.toBeInTheDocument();
     expect(await screen.findByText('Prescriptions in Queue')).toBeInTheDocument();
-    expect(pharmacyApi.getSalesReport).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('link', { name: /reports/i })).not.toBeInTheDocument();
+    expect(pharmacyApi.getInventoryReport).toHaveBeenCalledTimes(1);
+    expect(pharmacyApi.getAdminDashboard).toHaveBeenCalledTimes(1);
   });
 
   it('lets Admin edit and save an existing product', async () => {
@@ -415,14 +427,14 @@ describe('Redesigned Pages Across Roles', () => {
     vi.mocked(pharmacyApi.listPurchaseOrders).mockResolvedValue({
       data: [{ id: '12', supplierId: '3', supplierName: 'Cairo Med', orderStatus: 'draft', orderedAt: '2026-12-08T10:00:00Z', lines: [] }],
     });
-    const { rerender } = render(<PurchaseOrdersPage />);
+    const { rerender } = render(<MemoryRouter><PurchaseOrdersPage /></MemoryRouter>);
 
     expect(await screen.findByText('Cairo Med')).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Actions' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit Draft' })).not.toBeInTheDocument();
 
     mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
-    rerender(<PurchaseOrdersPage />);
+    rerender(<MemoryRouter><PurchaseOrdersPage /></MemoryRouter>);
     expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Edit Draft' })).toBeInTheDocument();
   });
@@ -430,24 +442,26 @@ describe('Redesigned Pages Across Roles', () => {
   it('saves a new order with the selected product and blank notes', async () => {
     mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
     vi.mocked(pharmacyApi.listPurchaseOrders).mockResolvedValue({ data: [] });
-    vi.mocked(pharmacyApi.listProducts).mockResolvedValue({ data: [{
-      id: '2', productCode: 'MED-002', brandName: 'Demo Medicine', unitOfMeasure: 'pack',
+    vi.mocked(pharmacyApi.searchProducts).mockResolvedValue({ data: { mode: 'partial', items: [{
+      id: '2', productCode: 'MED-002', brandName: 'Panadol Extra', unitOfMeasure: 'pack',
       category: 'medicine', prescriptionClass: 'OTC', salePrice: '50.00', currencyCode: 'EGP',
       isActive: true, saleableQuantity: '20', availability: 'in_stock', aliases: [],
-    }] });
+    }] } });
     vi.mocked(pharmacyApi.createPurchaseOrder).mockResolvedValue({
       data: { id: '12', supplierId: '3', supplierName: 'Cairo Med', orderStatus: 'draft', orderedAt: '2026-12-08T10:00:00Z', lines: [] },
     });
 
-    render(<PurchaseOrdersPage />);
-    await screen.findByRole('option', { name: 'Demo Medicine' });
+    render(<MemoryRouter><PurchaseOrdersPage /></MemoryRouter>);
+    await screen.findByRole('option', { name: 'Cairo Med' });
     fireEvent.change(screen.getByRole('combobox', { name: 'Supplier' }), { target: { value: '3' } });
     const save = screen.getByRole('button', { name: 'Save Draft Order' });
     fireEvent.click(save);
     expect(screen.getByRole('alert')).toHaveTextContent('Select at least one product');
     expect(pharmacyApi.createPurchaseOrder).not.toHaveBeenCalled();
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Product' }), { target: { value: '2' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search products' }), { target: { value: 'pana' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Panadol Extra' }));
+    expect(pharmacyApi.searchProducts).toHaveBeenCalledWith('pana', 'partial', '', true, 10);
     fireEvent.click(save);
     expect(await screen.findByText('Draft purchase order created.')).toBeInTheDocument();
     expect(pharmacyApi.createPurchaseOrder).toHaveBeenCalledWith({
@@ -469,7 +483,7 @@ describe('Redesigned Pages Across Roles', () => {
     vi.mocked(pharmacyApi.listPurchaseOrders).mockResolvedValue({ data: [order] });
     vi.mocked(pharmacyApi.updatePurchaseOrder).mockResolvedValue({ data: order });
 
-    render(<PurchaseOrdersPage />);
+    render(<MemoryRouter><PurchaseOrdersPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Draft' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Notes (optional)' }), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Order Changes' }));
@@ -490,7 +504,7 @@ describe('Redesigned Pages Across Roles', () => {
     vi.mocked(pharmacyApi.createGoodsReceipt).mockResolvedValue({ data: { id: '5' } });
     vi.mocked(pharmacyApi.confirmGoodsReceipt).mockResolvedValue({ data: { lines: [{ lotNumber: 'GR-5-1' }] } });
 
-    render(<PurchaseOrdersPage />);
+    render(<MemoryRouter><PurchaseOrdersPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Receive Delivery' }));
     const actualCost = screen.getByLabelText('Actual unit cost');
     expect(actualCost).toHaveValue(null);

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import logoStyles from '../components/Layout.module.css';
 import { useAuth } from '../context/AuthContext';
 import { ApiClientError } from '../services/apiClient';
 
@@ -44,7 +45,7 @@ export function LoginPage() {
               fontSize: '1.3rem',
             }}
           >
-            +
+            <span className={logoStyles.brandGlyph}>+</span>
           </span>
           <div>
             <div style={{ fontSize: '0.74rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-primary)' }}>
