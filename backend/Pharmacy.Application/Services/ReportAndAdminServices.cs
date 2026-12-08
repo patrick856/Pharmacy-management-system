@@ -190,7 +190,8 @@ public sealed class UserManagementService
                 details: new { newRole = req.Role }, ct: ct);
         }
 
-        if (req.IsActive.HasValue && req.IsActive.Value != user.IsActive)
+        var activeStatusChanged = req.IsActive.HasValue && req.IsActive.Value != user.IsActive;
+        if (activeStatusChanged)
         {
             if (!req.IsActive.Value && user.Role.RoleName == RoleNames.Admin && await CountActiveAdminsAsync(ct) <= 1)
                 throw AppException.Conflict("Cannot deactivate the last active Admin account.");
@@ -199,6 +200,11 @@ public sealed class UserManagementService
 
         user.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
+        await _audit.RecordAsync(adminUserId, "user.updated", "user_account", user.UserId.ToString(),
+            details: new { user.FullName, user.Email, role = user.Role.RoleName, user.IsActive }, ct: ct);
+        if (activeStatusChanged)
+            await _audit.RecordAsync(adminUserId, "user.status_changed", "user_account", user.UserId.ToString(),
+                details: new { user.IsActive }, ct: ct);
         return Map(user);
     }
 

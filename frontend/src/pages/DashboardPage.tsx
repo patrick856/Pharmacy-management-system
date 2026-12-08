@@ -16,8 +16,8 @@ export function DashboardPage() {
     setError(null);
     pharmacyApi.getInventoryReport().then((r) => setInvReport(r.data)).catch((e) => setError(e.message));
     if (user.role === 'Admin' || user.role === 'Pharmacist') {
-      pharmacyApi.getSalesReport().then((r) => setSalesReport(r.data)).catch(() => {});
-      pharmacyApi.getPrescriptionWorkQueueReport().then((r) => setRxAgg(r.data)).catch(() => {});
+      pharmacyApi.getSalesReport().then((r) => setSalesReport(r.data)).catch((e) => setError(e.message));
+      pharmacyApi.getPrescriptionWorkQueueReport().then((r) => setRxAgg(r.data)).catch((e) => setError(e.message));
     }
   }, [user]);
 

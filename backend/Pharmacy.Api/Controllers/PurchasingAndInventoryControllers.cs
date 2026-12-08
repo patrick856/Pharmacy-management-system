@@ -57,6 +57,11 @@ public sealed class PurchaseOrdersController : ControllerBase
     public async Task<ActionResult<ApiResponse<PurchaseOrderDto>>> Get(long orderId, CancellationToken ct) =>
         Ok(new ApiResponse<PurchaseOrderDto>(await _service.GetPurchaseOrderAsync(orderId, ct)));
 
+    [HttpPatch("{orderId:long}")]
+    [Authorize(Policy = "InventoryOnly")]
+    public async Task<ActionResult<ApiResponse<PurchaseOrderDto>>> Update(long orderId, [FromBody] UpdatePurchaseOrderRequest req, CancellationToken ct) =>
+        Ok(new ApiResponse<PurchaseOrderDto>(await _service.UpdatePurchaseOrderAsync(orderId, req, User.GetUserId(), ct)));
+
     [HttpPost("{orderId:long}/submit")]
     [Authorize(Policy = "InventoryOnly")]
     public async Task<ActionResult<ApiResponse<PurchaseOrderDto>>> Submit(long orderId, CancellationToken ct) =>
@@ -95,10 +100,12 @@ public sealed class GoodsReceiptsController : ControllerBase
         CancellationToken ct)
     {
         var op = $"goods-receipt:confirm:{receiptId}";
-        var check = await _idempotency.CheckAsync(idempotencyKey, op, req, ct);
+        var check = await _idempotency.BeginAsync(idempotencyKey, op, req, ct);
         if (check.Found) return Content(check.ResponseBody!, "application/json");
 
-        var confirmed = await _service.ConfirmReceiptAsync(receiptId, req, User.GetUserId(), ct);
+        GoodsReceiptDto confirmed;
+        try { confirmed = await _service.ConfirmReceiptAsync(receiptId, req, User.GetUserId(), ct); }
+        catch { await _idempotency.ReleaseAsync(idempotencyKey!, op, ct); throw; }
         var envelope = new ApiResponse<GoodsReceiptDto>(confirmed);
         await _idempotency.StoreAsync(idempotencyKey!, op, req, 200, envelope, ct);
         return Ok(envelope);

@@ -173,6 +173,52 @@ public sealed class PurchasingService
         return await GetPurchaseOrderAsync(orderId, ct);
     }
 
+    public async Task<PurchaseOrderDto> UpdatePurchaseOrderAsync(long orderId, UpdatePurchaseOrderRequest req, long actorUserId, CancellationToken ct)
+    {
+        var po = await _db.PurchaseOrders.Include(x => x.Lines).FirstOrDefaultAsync(x => x.PurchaseOrderId == orderId, ct)
+            ?? throw AppException.NotFound("Purchase order not found.");
+        if (po.OrderStatus != PurchaseOrderStatuses.Draft)
+            throw AppException.Conflict("Only draft purchase orders can be edited.");
+
+        if (req.ExpectedDeliveryDate is not null)
+        {
+            if (string.IsNullOrWhiteSpace(req.ExpectedDeliveryDate)) po.ExpectedDeliveryDate = null;
+            else if (DateOnly.TryParseExact(req.ExpectedDeliveryDate, "yyyy-MM-dd", out var date)) po.ExpectedDeliveryDate = date;
+            else throw AppException.Validation("expectedDeliveryDate", "Expected delivery date must use YYYY-MM-DD.");
+        }
+        if (req.Reference is not null) po.Reference = string.IsNullOrWhiteSpace(req.Reference) ? null : req.Reference.Trim();
+        if (req.Notes is not null) po.Notes = string.IsNullOrWhiteSpace(req.Notes) ? null : req.Notes.Trim();
+
+        if (req.Lines is not null)
+        {
+            if (req.Lines.Count == 0) throw AppException.Validation("lines", "At least one product line is required.");
+            _db.PurchaseOrderLines.RemoveRange(po.Lines);
+            po.Lines.Clear();
+            foreach (var input in req.Lines)
+            {
+                if (!Formatting.TryParseLong(input.ProductId, out var productId)) throw AppException.Validation("lines", "Invalid product ID.");
+                if (!Formatting.TryParseDecimal(input.QuantityOrdered, out var quantity) || quantity <= 0m)
+                    throw AppException.Validation("lines", "Quantity ordered must be positive.");
+                if (!Formatting.TryParseDecimal(input.ExpectedUnitCost, out var cost) || cost < 0m)
+                    throw AppException.Validation("lines", "Expected unit cost must be non-negative.");
+                var product = await _db.Products.FirstOrDefaultAsync(p => p.ProductId == productId && p.IsActive, ct)
+                    ?? throw AppException.Validation("lines", $"Active product {productId} not found.");
+                po.Lines.Add(new PurchaseOrderLine
+                {
+                    PurchaseOrderId = po.PurchaseOrderId,
+                    ProductId = product.ProductId,
+                    QuantityOrdered = quantity,
+                    ExpectedUnitCost = decimal.Round(cost, 2, MidpointRounding.AwayFromZero),
+                    LineStatus = PurchaseOrderLineStatuses.Open
+                });
+            }
+        }
+
+        await _db.SaveChangesAsync(ct);
+        await _audit.RecordAsync(actorUserId, "purchase_order.updated", "purchase_order", po.PurchaseOrderId.ToString(), ct: ct);
+        return await GetPurchaseOrderAsync(orderId, ct);
+    }
+
     public async Task<PurchaseOrderDto> CancelPurchaseOrderAsync(long orderId, string reason, long actorUserId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(reason))
@@ -230,7 +276,6 @@ public sealed class PurchasingService
 
             var po = receipt.PurchaseOrder;
             var now = DateTime.UtcNow;
-
             foreach (var input in req.Lines)
             {
                 if (!Formatting.TryParseLong(input.PurchaseOrderLineId, out var poLineId))
@@ -250,6 +295,9 @@ public sealed class PurchasingService
                     ?? throw AppException.Validation("purchaseOrderLineId", "Purchase order line does not belong to this order.");
                 if (poLine.ProductId != productId)
                     throw AppException.Validation("productId", "Receipt product does not match the purchase order line.");
+                var alreadyReceived = poLine.GoodsReceiptLines.Sum(l => l.QuantityReceived);
+                if (alreadyReceived + qty > poLine.QuantityOrdered)
+                    throw AppException.Conflict("Received quantity cannot exceed the remaining purchase order quantity.");
 
                 var product = await _db.Products.FirstOrDefaultAsync(p => p.ProductId == productId, ct)
                     ?? throw AppException.NotFound("Product not found.");
@@ -656,6 +704,8 @@ public sealed class InventoryService
 
                 var batch = await _db.Batches.FirstOrDefaultAsync(b => b.BatchId == batchId, ct)
                     ?? throw AppException.NotFound($"Batch {batchId} not found.");
+                if (batch.SupplierId != supplierId)
+                    throw AppException.Validation("lines", "Return batch does not belong to the selected supplier.");
                 if (batch.QuantityAvailable < qty)
                     throw AppException.Conflict($"Insufficient batch quantity for supplier return on lot {batch.LotNumber}.");
 

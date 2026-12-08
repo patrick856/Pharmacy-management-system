@@ -80,11 +80,15 @@ export const pharmacyApi = {
   listSuppliers: () => apiFetch<Supplier[]>('/suppliers'),
   createSupplier: (payload: Record<string, unknown>) =>
     apiFetch<Supplier>('/suppliers', { method: 'POST', body: JSON.stringify(payload) }),
+  updateSupplier: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<Supplier>(`/suppliers/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   listPurchaseOrders: (status = '') =>
     apiFetch<PurchaseOrder[]>(`/purchase-orders${status ? `?status=${status}` : ''}`),
   getPurchaseOrder: (id: string) => apiFetch<PurchaseOrder>(`/purchase-orders/${id}`),
   createPurchaseOrder: (payload: Record<string, unknown>) =>
     apiFetch<PurchaseOrder>('/purchase-orders', { method: 'POST', body: JSON.stringify(payload) }),
+  updatePurchaseOrder: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<PurchaseOrder>(`/purchase-orders/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   submitPurchaseOrder: (id: string) =>
     apiFetch<PurchaseOrder>(`/purchase-orders/${id}/submit`, { method: 'POST' }),
   cancelPurchaseOrder: (id: string, reason: string) =>
@@ -120,6 +124,8 @@ export const pharmacyApi = {
     apiFetch<PrescriptionDetail[] | PrescriptionAggregateQueue>('/prescriptions/queue'),
   createPrescription: (payload: Record<string, unknown>) =>
     apiFetch<PrescriptionDetail>('/prescriptions', { method: 'POST', body: JSON.stringify(payload) }),
+  updatePrescription: (id: string, payload: Record<string, unknown>) =>
+    apiFetch<PrescriptionDetail>(`/prescriptions/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   getPrescription: (id: string) => apiFetch<PrescriptionDetail>(`/prescriptions/${id}`),
   reviewPrescription: (id: string, outcome: string, note: string) =>
     apiFetch<PrescriptionDetail>(`/prescriptions/${id}/review`, {
@@ -140,14 +146,28 @@ export const pharmacyApi = {
 
   // Reports & Admin
   getInventoryReport: () => apiFetch<Record<string, unknown>>('/reports/inventory'),
-  getPurchasingReport: () => apiFetch<Record<string, unknown>>('/reports/purchasing'),
-  getSalesReport: () => apiFetch<Record<string, unknown>>('/reports/sales'),
+  getPurchasingReport: (from = '', to = '') => {
+    const params = new URLSearchParams(); if (from) params.set('from', from); if (to) params.set('to', to);
+    const query = params.toString();
+    return apiFetch<Record<string, unknown>>(`/reports/purchasing${query ? `?${query}` : ''}`);
+  },
+  getSalesReport: (from = '', to = '') => {
+    const params = new URLSearchParams(); if (from) params.set('from', from); if (to) params.set('to', to);
+    const query = params.toString();
+    return apiFetch<Record<string, unknown>>(`/reports/sales${query ? `?${query}` : ''}`);
+  },
   getPrescriptionWorkQueueReport: () => apiFetch<PrescriptionAggregateQueue>('/reports/prescription-work-queue'),
   listUsers: () => apiFetch<UserAccountDto[]>('/users'),
   createUser: (payload: Record<string, unknown>) =>
     apiFetch<UserAccountDto>('/users', { method: 'POST', body: JSON.stringify(payload) }),
   updateUser: (id: string, payload: Record<string, unknown>) =>
     apiFetch<UserAccountDto>(`/users/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
-  listAuditLogs: (action = '') =>
-    apiFetch<AuditLogDto[]>(`/audit-logs${action ? `?action=${encodeURIComponent(action)}` : ''}`),
+  resetUserPassword: (id: string, newPassword: string) =>
+    apiFetch<void>(`/users/${id}/reset-password`, { method: 'POST', body: JSON.stringify({ newPassword }) }),
+  listAuditLogs: (filters: { action?: string; targetType?: string; actorUserId?: string; from?: string; to?: string } = {}) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+    const query = params.toString();
+    return apiFetch<AuditLogDto[]>(`/audit-logs${query ? `?${query}` : ''}`);
+  },
 };

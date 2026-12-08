@@ -55,7 +55,7 @@ public sealed class IdempotencyService : IIdempotencyService
 
     public IdempotencyService(IPharmacyDbContext db) => _db = db;
 
-    public async Task<(bool Found, int StatusCode, string? ResponseBody)> CheckAsync(
+    public async Task<(bool Found, int StatusCode, string? ResponseBody)> BeginAsync(
         string? idempotencyKey, string operation, object requestPayload, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey))
@@ -67,25 +67,58 @@ public sealed class IdempotencyService : IIdempotencyService
         var existing = await _db.IdempotencyRecords.AsNoTracking()
             .FirstOrDefaultAsync(r => r.IdempotencyKey == key && r.Operation == operation, ct);
 
-        if (existing is null) return (false, 0, null);
-        if (!string.Equals(existing.RequestHash, hash, StringComparison.Ordinal))
-            throw AppException.Conflict("Idempotency-Key was already used with a different request payload.", "IDEMPOTENCY_CONFLICT");
+        if (existing is not null)
+        {
+            if (!string.Equals(existing.RequestHash, hash, StringComparison.Ordinal))
+                throw AppException.Conflict("Idempotency-Key was already used with a different request payload.", "IDEMPOTENCY_CONFLICT");
+            if (existing.ResponseStatusCode == 0)
+                throw AppException.Conflict("This operation is already being processed. Retry shortly with the same key.", "IDEMPOTENCY_IN_PROGRESS");
+            return (true, existing.ResponseStatusCode, existing.ResponseBody);
+        }
 
-        return (true, existing.ResponseStatusCode, existing.ResponseBody);
+        var reservation = new IdempotencyRecord
+        {
+            IdempotencyKey = key,
+            Operation = operation,
+            RequestHash = hash,
+            ResponseStatusCode = 0,
+            ResponseBody = string.Empty,
+            CreatedAt = DateTime.UtcNow
+        };
+        _db.IdempotencyRecords.Add(reservation);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // The unique key is the cross-request/process lock. A competing request
+            // must not run the business operation while the first request is active.
+            throw AppException.Conflict("This operation is already being processed. Retry shortly with the same key.", "IDEMPOTENCY_IN_PROGRESS");
+        }
+
+        return (false, 0, null);
     }
 
     public async Task StoreAsync(
         string idempotencyKey, string operation, object requestPayload, int statusCode, object responsePayload, CancellationToken ct = default)
     {
-        _db.IdempotencyRecords.Add(new IdempotencyRecord
-        {
-            IdempotencyKey = idempotencyKey.Trim(),
-            Operation = operation,
-            RequestHash = ComputeHash(requestPayload),
-            ResponseStatusCode = statusCode,
-            ResponseBody = JsonSerializer.Serialize(responsePayload, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
-            CreatedAt = DateTime.UtcNow
-        });
+        var record = await _db.IdempotencyRecords.FirstOrDefaultAsync(
+            r => r.IdempotencyKey == idempotencyKey.Trim() && r.Operation == operation, ct)
+            ?? throw AppException.Conflict("The idempotency reservation was lost. Retry with a new key.", "IDEMPOTENCY_RESERVATION_LOST");
+        if (record.RequestHash != ComputeHash(requestPayload))
+            throw AppException.Conflict("Idempotency-Key payload changed during processing.", "IDEMPOTENCY_CONFLICT");
+        record.ResponseStatusCode = statusCode;
+        record.ResponseBody = JsonSerializer.Serialize(responsePayload, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task ReleaseAsync(string idempotencyKey, string operation, CancellationToken ct = default)
+    {
+        var record = await _db.IdempotencyRecords.FirstOrDefaultAsync(
+            r => r.IdempotencyKey == idempotencyKey.Trim() && r.Operation == operation && r.ResponseStatusCode == 0, ct);
+        if (record is null) return;
+        _db.IdempotencyRecords.Remove(record);
         await _db.SaveChangesAsync(ct);
     }
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Pharmacy.Api.Middleware;
 using Pharmacy.Application.Common;
@@ -13,6 +14,7 @@ using Pharmacy.Infrastructure.Security;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers()
+    .AddMvcOptions(options => options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()))
     .AddJsonOptions(opts =>
     {
         opts.JsonSerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
@@ -115,9 +117,9 @@ using (var scope = app.Services.CreateScope())
     var passwords = scope.ServiceProvider.GetRequiredService<IPasswordService>();
     var avl = scope.ServiceProvider.GetRequiredService<IAvlProductIndex>();
 
+    await db.Database.MigrateAsync();
     if (app.Configuration.GetValue<bool>("Pharmacy:SeedDemoData"))
     {
-        await db.Database.EnsureCreatedAsync();
         await DatabaseSeeder.SeedAsync(db, passwords);
     }
 

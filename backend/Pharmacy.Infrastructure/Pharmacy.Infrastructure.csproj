@@ -3,6 +3,9 @@
     <RootNamespace>Pharmacy.Infrastructure</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\..\database\seed\01_schema_sqlserver2025.sql">
+      <LogicalName>Pharmacy.Infrastructure.Persistence.InitialSchema.sql</LogicalName>
+    </EmbeddedResource>
     <ProjectReference Include="..\Pharmacy.Domain\Pharmacy.Domain.csproj" />
     <ProjectReference Include="..\Pharmacy.Application\Pharmacy.Application.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Identity" Version="2.3.1" />

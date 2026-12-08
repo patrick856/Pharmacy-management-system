@@ -31,10 +31,12 @@ public sealed class SalesController : ControllerBase
         CancellationToken ct)
     {
         const string op = "sales:checkout";
-        var check = await _idempotency.CheckAsync(idempotencyKey, op, req, ct);
+        var check = await _idempotency.BeginAsync(idempotencyKey, op, req, ct);
         if (check.Found) return new ContentResult { StatusCode = check.StatusCode, Content = check.ResponseBody, ContentType = "application/json" };
 
-        var sale = await _service.CheckoutAsync(req, User.GetUserId(), ct);
+        SaleDto sale;
+        try { sale = await _service.CheckoutAsync(req, User.GetUserId(), ct); }
+        catch { await _idempotency.ReleaseAsync(idempotencyKey!, op, ct); throw; }
         var envelope = new ApiResponse<SaleDto>(sale);
         await _idempotency.StoreAsync(idempotencyKey!, op, req, 201, envelope, ct);
         return StatusCode(201, envelope);
@@ -100,6 +102,11 @@ public sealed class PrescriptionsController : ControllerBase
     public async Task<ActionResult<ApiResponse<PrescriptionDetailDto>>> Create([FromBody] CreatePrescriptionRequest req, CancellationToken ct) =>
         StatusCode(201, new ApiResponse<PrescriptionDetailDto>(await _service.CreateAsync(req, User.GetUserId(), ct)));
 
+    [HttpPatch("{prescriptionId:long}")]
+    [Authorize(Policy = "PharmacistOnly")]
+    public async Task<ActionResult<ApiResponse<PrescriptionDetailDto>>> Update(long prescriptionId, [FromBody] UpdatePrescriptionRequest req, CancellationToken ct) =>
+        Ok(new ApiResponse<PrescriptionDetailDto>(await _service.UpdateAsync(prescriptionId, req, User.GetUserId(), ct)));
+
     [HttpGet("{prescriptionId:long}")]
     [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<PrescriptionDetailDto>>> Get(long prescriptionId, CancellationToken ct) =>
@@ -119,10 +126,12 @@ public sealed class PrescriptionsController : ControllerBase
         CancellationToken ct)
     {
         var op = $"prescription:dispense:{prescriptionId}";
-        var check = await _idempotency.CheckAsync(idempotencyKey, op, req, ct);
+        var check = await _idempotency.BeginAsync(idempotencyKey, op, req, ct);
         if (check.Found) return new ContentResult { StatusCode = check.StatusCode, Content = check.ResponseBody, ContentType = "application/json" };
 
-        var updated = await _service.DispenseAsync(prescriptionId, req, User.GetUserId(), ct);
+        PrescriptionDetailDto updated;
+        try { updated = await _service.DispenseAsync(prescriptionId, req, User.GetUserId(), ct); }
+        catch { await _idempotency.ReleaseAsync(idempotencyKey!, op, ct); throw; }
         var envelope = new ApiResponse<PrescriptionDetailDto>(updated);
         await _idempotency.StoreAsync(idempotencyKey!, op, req, 201, envelope, ct);
         return StatusCode(201, envelope);
@@ -187,17 +196,23 @@ public sealed class AuditLogsController : ControllerBase
         [FromQuery] string? action,
         [FromQuery] string? targetType,
         [FromQuery] long? actorUserId,
+        [FromQuery] DateOnly? from,
+        [FromQuery] DateOnly? to,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 25,
         CancellationToken ct = default)
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
+        if (from.HasValue && to.HasValue && from.Value > to.Value)
+            throw AppException.Validation("from", "Start date cannot be after end date.");
 
         var q = _db.AuditLogs.AsNoTracking().Include(a => a.ActorUser).AsQueryable();
         if (!string.IsNullOrWhiteSpace(action)) q = q.Where(a => a.Action == action.Trim());
         if (!string.IsNullOrWhiteSpace(targetType)) q = q.Where(a => a.TargetType == targetType.Trim());
         if (actorUserId.HasValue) q = q.Where(a => a.ActorUserId == actorUserId.Value);
+        if (from.HasValue) q = q.Where(a => a.OccurredAt >= from.Value.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        if (to.HasValue) q = q.Where(a => a.OccurredAt <= to.Value.ToDateTime(TimeOnly.MaxValue, DateTimeKind.Utc));
 
         int total = await q.CountAsync(ct);
         var items = await q.OrderByDescending(a => a.OccurredAt)

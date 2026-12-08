@@ -141,6 +141,7 @@ public sealed class SalesService
             });
 
             await _db.SaveChangesAsync(ct);
+            await _audit.RecordAsync(pharmacistUserId, "sale.checked_out", "sale", sale.SaleId.ToString(), ct: ct);
             await tx.CommitAsync(ct);
 
             return await GetSaleAsync(sale.SaleId, ct);
@@ -196,6 +197,7 @@ public sealed class SalesService
             var sale = await _db.Sales
                 .Include(s => s.Payment)
                 .Include(s => s.Lines).ThenInclude(l => l.ReturnLines)
+                .Include(s => s.Lines).ThenInclude(l => l.Allocations)
                 .FirstOrDefaultAsync(s => s.SaleId == saleId, ct)
                 ?? throw AppException.NotFound("Sale not found.");
 
@@ -237,33 +239,54 @@ public sealed class SalesService
 
                 long? batchId = null;
                 long? movementId = null;
-                if (!string.IsNullOrWhiteSpace(input.BatchId) && Formatting.TryParseLong(input.BatchId, out var parsedBatchId))
+                Batch? batch = null;
+                if (!string.IsNullOrWhiteSpace(input.BatchId))
                 {
+                    if (!Formatting.TryParseLong(input.BatchId, out var parsedBatchId))
+                        throw AppException.Validation("batchId", "Invalid batchId.");
                     batchId = parsedBatchId;
-                    var batch = await _db.Batches.FirstOrDefaultAsync(b => b.BatchId == parsedBatchId, ct);
-                    if (batch is not null && input.StockDisposition is StockDispositions.Quarantine or StockDispositions.RestockEligible)
+                    batch = await _db.Batches.FirstOrDefaultAsync(b => b.BatchId == parsedBatchId, ct)
+                        ?? throw AppException.Validation("batchId", "Return batch was not found.");
+                    var allocated = saleLine.Allocations.Where(a => a.BatchId == parsedBatchId).Sum(a => a.QuantityAllocated);
+                    if (allocated <= 0m || batch.ProductId != saleLine.ProductId)
+                        throw AppException.Validation("batchId", "Return batch must be one allocated to this sale line.");
+                    var previouslyReturnedFromBatch = saleLine.ReturnLines
+                        .Where(rl => rl.BatchId == parsedBatchId)
+                        .Sum(rl => rl.QuantityReturned);
+                    if (previouslyReturnedFromBatch + qty > allocated)
+                        throw AppException.Conflict("Returned quantity exceeds the quantity sold from this batch.");
+                }
+
+                if (input.StockDisposition is StockDispositions.Quarantine or StockDispositions.RestockEligible)
+                {
+                    if (batch is null)
+                        throw AppException.Validation("batchId", "Select the original sale batch for returned stock.");
+                    if (input.StockDisposition == StockDispositions.RestockEligible)
                     {
-                        batch.QuantityAvailable += qty;
-                        if (input.StockDisposition == StockDispositions.Quarantine)
-                        {
-                            // Returned goods enter quarantine by default and do not automatically become saleable.
-                            batch.Status = BatchStatuses.Quarantined;
-                        }
-                        var movement = new StockMovement
-                        {
-                            BatchId = batch.BatchId,
-                            UserId = pharmacistUserId,
-                            MovementType = StockMovementTypes.CustomerReturn,
-                            QuantityDelta = qty,
-                            Reason = $"{input.StockDisposition}: {req.Reason.Trim()}",
-                            OccurredAt = now,
-                            SourceType = "customer_return",
-                            SourceId = $"{ret.CustomerReturnId}:{saleLineId}"
-                        };
-                        _db.StockMovements.Add(movement);
-                        await _db.SaveChangesAsync(ct);
-                        movementId = movement.MovementId;
+                        var today = CairoClock.TodayInCairo();
+                        if (batch.Status is not (BatchStatuses.Available or BatchStatuses.Depleted)
+                            || (batch.ExpiryDate.HasValue && batch.ExpiryDate.Value <= today))
+                            throw AppException.Conflict("This batch is blocked or expired and cannot be returned to saleable stock.");
                     }
+
+                    batch.QuantityAvailable += qty;
+                    batch.Status = input.StockDisposition == StockDispositions.Quarantine
+                        ? BatchStatuses.Quarantined
+                        : BatchStatuses.Available;
+                    var movement = new StockMovement
+                    {
+                        BatchId = batch.BatchId,
+                        UserId = pharmacistUserId,
+                        MovementType = StockMovementTypes.CustomerReturn,
+                        QuantityDelta = qty,
+                        Reason = $"{input.StockDisposition}: {req.Reason.Trim()}",
+                        OccurredAt = now,
+                        SourceType = "customer_return",
+                        SourceId = $"{ret.CustomerReturnId}:{saleLineId}"
+                    };
+                    _db.StockMovements.Add(movement);
+                    await _db.SaveChangesAsync(ct);
+                    movementId = movement.MovementId;
                 }
 
                 var retLine = new CustomerReturnLine
@@ -527,6 +550,63 @@ public sealed class PrescriptionService
         await _audit.RecordAsync(pharmacistUserId, "prescription.created", "prescription", rx.PrescriptionId.ToString(), ct: ct);
 
         return await GetByIdAsync(rx.PrescriptionId, ct);
+    }
+
+    public async Task<PrescriptionDetailDto> UpdateAsync(long rxId, UpdatePrescriptionRequest req, long pharmacistUserId, CancellationToken ct)
+    {
+        var rx = await _db.Prescriptions.Include(x => x.Lines).FirstOrDefaultAsync(x => x.PrescriptionId == rxId, ct)
+            ?? throw AppException.NotFound("Prescription not found.");
+        if (rx.PrescriptionStatus != PrescriptionStatuses.PendingReview || rx.ReviewedAt.HasValue)
+            throw AppException.Conflict("Only prescriptions awaiting initial review can be corrected.");
+
+        if (req.Source is not null)
+        {
+            if (!PrescriptionSources.All.Contains(req.Source)) throw AppException.Validation("source", "Invalid prescription source.");
+            rx.Source = req.Source;
+        }
+        if (req.IssueDate is not null)
+        {
+            if (string.IsNullOrWhiteSpace(req.IssueDate)) rx.IssueDate = null;
+            else if (DateOnly.TryParseExact(req.IssueDate, "yyyy-MM-dd", out var date)) rx.IssueDate = date;
+            else throw AppException.Validation("issueDate", "Issue date must use YYYY-MM-DD.");
+        }
+        if (req.Lines is not null)
+        {
+            if (req.Lines.Count == 0) throw AppException.Validation("lines", "At least one prescription line is required.");
+            var replacement = new List<PrescriptionLine>();
+            foreach (var line in req.Lines)
+            {
+                if (string.IsNullOrWhiteSpace(line.PrescribedItemText)) throw AppException.Validation("lines", "Prescribed item text is required.");
+                if (string.IsNullOrWhiteSpace(line.DirectionsText)) throw AppException.Validation("lines", "Directions must be entered from the prescription source.");
+                if (!Formatting.TryParseDecimal(line.QuantityPrescribed, out var quantity) || quantity <= 0m)
+                    throw AppException.Validation("lines", "Prescribed quantity must be positive.");
+
+                long? productId = null;
+                if (!string.IsNullOrWhiteSpace(line.ProductId))
+                {
+                    if (!Formatting.TryParseLong(line.ProductId, out var parsedId)
+                        || !await _db.Products.AnyAsync(p => p.ProductId == parsedId, ct))
+                        throw AppException.Validation("lines", "Selected product was not found.");
+                    productId = parsedId;
+                }
+                replacement.Add(new PrescriptionLine
+                {
+                    PrescriptionId = rx.PrescriptionId,
+                    ProductId = productId,
+                    PrescribedItemText = line.PrescribedItemText.Trim(),
+                    DirectionsText = line.DirectionsText.Trim(),
+                    QuantityPrescribed = quantity,
+                    LineStatus = PrescriptionStatuses.PendingReview
+                });
+            }
+            _db.PrescriptionLines.RemoveRange(rx.Lines);
+            rx.Lines.Clear();
+            foreach (var line in replacement) rx.Lines.Add(line);
+        }
+
+        await _db.SaveChangesAsync(ct);
+        await _audit.RecordAsync(pharmacistUserId, "prescription.updated", "prescription", rx.PrescriptionId.ToString(), ct: ct);
+        return await GetByIdAsync(rxId, ct);
     }
 
     public async Task<PrescriptionDetailDto> ReviewAsync(long rxId, ReviewPrescriptionRequest req, long pharmacistUserId, CancellationToken ct)

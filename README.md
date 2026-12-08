@@ -22,18 +22,17 @@ College database-course community pharmacy management system implementing the co
 
 Copy `.env.example` to `.env` (or configure `backend/Pharmacy.Api/appsettings.Development.json` / `dotnet user-secrets`) with your local SQL Server connection string. Never commit real credentials.
 
-### 2. Database Setup (EF Core or Standalone SQL)
+### 2. Database Setup
 
-Option A — Run the standalone SQL Server 2025 DDL script:
+Create an empty database named `PharmacyManagementDb`, then start the API. EF Core applies the checked-in initial migration automatically. The same schema script is embedded in that migration and remains available for a manual setup:
 ```bash
 sqlcmd -S localhost,1433 -U sa -P "<YOUR_PASSWORD>" -d PharmacyManagementDb -i database/seed/01_schema_sqlserver2025.sql
 ```
 
-Option B — Let EF Core create the schema and seed fictional demo data automatically on first start (`Pharmacy:SeedDemoData=true` in `appsettings.Development.json`), or generate migrations:
+To create and seed the demo database automatically on first start, set `Pharmacy:SeedDemoData=true` in `appsettings.Development.json`. Schema changes are applied through EF Core migrations; do not use `EnsureCreated` for a migrated database.
 ```bash
 cd backend
-dotnet ef migrations add InitialCreate --project Pharmacy.Infrastructure --startup-project Pharmacy.Api
-dotnet ef database update --project Pharmacy.Infrastructure --startup-project Pharmacy.Api
+dotnet run --project Pharmacy.Api
 ```
 
 ### 3. Start Backend API

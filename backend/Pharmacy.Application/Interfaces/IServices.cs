@@ -70,7 +70,7 @@ public interface IAuditService
 
 public interface IIdempotencyService
 {
-    Task<(bool Found, int StatusCode, string? ResponseBody)> CheckAsync(
+    Task<(bool Found, int StatusCode, string? ResponseBody)> BeginAsync(
         string? idempotencyKey,
         string operation,
         object requestPayload,
@@ -83,4 +83,6 @@ public interface IIdempotencyService
         int statusCode,
         object responsePayload,
         CancellationToken ct = default);
+
+    Task ReleaseAsync(string idempotencyKey, string operation, CancellationToken ct = default);
 }
