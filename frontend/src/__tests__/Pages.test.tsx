@@ -89,7 +89,7 @@ describe('Redesigned Pages Across Roles', () => {
     vi.mocked(pharmacyApi.getPharmacistDashboard).mockResolvedValue({
       data: {
         inventory: { generatedAt: '2026-12-08T16:13:00Z', lowStockCount: 1, nearExpiryCount: 1, blockedCount: 0 },
-        prescriptionsInQueue: { totalCount: 3, countsByStatus: { pending_review: 2, ready: 1 } },
+        prescriptionsInQueue: { totalCount: 9, countsByStatus: { pending_review: 2, ready: 1, dispensed: 4, cancelled: 2 } },
       },
     });
     vi.mocked(pharmacyApi.listBatches).mockResolvedValue({
@@ -215,10 +215,39 @@ describe('Redesigned Pages Across Roles', () => {
     expect(await screen.findByText('Low Stock Items')).toBeInTheDocument();
     expect(screen.queryByText('Saleable Valuation')).not.toBeInTheDocument();
     expect(screen.queryByText('Net Sales')).not.toBeInTheDocument();
-    expect(await screen.findByText('Prescriptions in Queue')).toBeInTheDocument();
+    const queueCard = await screen.findByRole('link', { name: /Prescriptions in Queue/ });
+    expect(queueCard).toHaveAttribute('href', '/prescriptions');
+    expect(within(queueCard).getByText('3')).toBeInTheDocument();
+    expect(screen.queryByText('dispensed', { exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByText('cancelled', { exact: true })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /reports/i })).not.toBeInTheDocument();
     expect(pharmacyApi.getInventoryReport).toHaveBeenCalledTimes(1);
     expect(pharmacyApi.getAdminDashboard).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the daily sales chart visible when the data fails to load and when every day has zero sales', async () => {
+    vi.mocked(pharmacyApi.getAdminDashboard)
+      .mockRejectedValueOnce(new Error('Dashboard API unavailable'))
+      .mockResolvedValueOnce({
+        data: {
+          saleCount: 0, grossSales: '0.00', totalRefunds: '0.00', netSales: '0.00',
+          dailyNetSales: Array.from({ length: 14 }, (_, index) => ({
+            date: '2026-12-' + String(index + 1).padStart(2, '0'),
+            netSales: '0.00',
+          })),
+          ordersByStatus: {},
+          receivedValue: '0.00',
+        },
+      });
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>);
+
+    expect(screen.getByRole('heading', { name: 'Net Sales per Day' })).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load daily net sales.');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('No sales or refunds recorded in the last 14 days.')).toBeInTheDocument();
+    const chart = screen.getByRole('list', { name: 'Daily net sales' });
+    expect(within(chart).getAllByRole('listitem')).toHaveLength(14);
+    expect(within(chart).getByLabelText('14 Dec: 0.00 EGP')).toBeInTheDocument();
   });
 
   it('lets Admin edit and save an existing product', async () => {
@@ -391,11 +420,11 @@ describe('Redesigned Pages Across Roles', () => {
     vi.mocked(pharmacyApi.getPrescriptionQueue).mockImplementation(async (status) => ({
       data: status === 'dispensed' ? [dispensed] : status === 'cancelled' ? [cancelled] : [active],
     }));
-    vi.mocked(pharmacyApi.listProducts).mockResolvedValue({ data: [{
-      id: '2', productCode: 'MED-002', brandName: 'Demo Medicine', unitOfMeasure: 'pack',
+    vi.mocked(pharmacyApi.searchProducts).mockResolvedValue({ data: { mode: 'partial', items: [{
+      id: '2', productCode: 'MED-002', brandName: 'Panadol Extra', unitOfMeasure: 'pack',
       category: 'medicine', prescriptionClass: 'OTC', salePrice: '50.00', currencyCode: 'EGP',
       isActive: true, saleableQuantity: '20', availability: 'in_stock', aliases: [],
-    }] });
+    }] } });
     vi.mocked(pharmacyApi.createPrescription).mockResolvedValue({ data: active });
 
     render(<PrescriptionsPage />);
@@ -403,11 +432,17 @@ describe('Redesigned Pages Across Roles', () => {
     expect(screen.queryByText('Dispensed Patient')).not.toBeInTheDocument();
     expect(screen.queryByText('Cancelled Patient')).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Patient name/), { target: { value: 'New Patient' } });
-    await screen.findByRole('option', { name: 'Demo Medicine' });
-    fireEvent.change(screen.getByLabelText('Catalogue product'), { target: { value: '2' } });
+    expect(screen.queryByLabelText('Catalogue product')).not.toBeInTheDocument();
+    const productSearch = screen.getByRole('searchbox', { name: 'Find a product' });
+    fireEvent.change(productSearch, { target: { value: 'pana' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to Review Queue' }));
+    expect(pharmacyApi.createPrescription).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Panadol Extra' }));
+    expect(productSearch).toHaveValue('Panadol Extra');
     expect(screen.getByLabelText('Notes (optional)')).toHaveValue('');
     fireEvent.click(screen.getByRole('button', { name: 'Add to Review Queue' }));
     expect(await screen.findByText('Prescription added to the review queue.')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Find a product' })).toHaveValue('');
     expect(pharmacyApi.createPrescription).toHaveBeenCalledWith({
       patient: { displayName: 'New Patient', dateOfBirth: null },
       lines: [{ productId: '2', prescribedItemText: undefined, directionsText: null, quantityPrescribed: '1' }],
@@ -461,6 +496,8 @@ describe('Redesigned Pages Across Roles', () => {
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search products' }), { target: { value: 'pana' } });
     fireEvent.click(await screen.findByRole('button', { name: 'Panadol Extra' }));
+    expect(screen.getByRole('searchbox', { name: 'Search products' })).toHaveValue('Panadol Extra');
+    expect(screen.queryByRole('list', { name: 'Matching products' })).not.toBeInTheDocument();
     expect(pharmacyApi.searchProducts).toHaveBeenCalledWith('pana', 'partial', '', true, 10);
     fireEvent.click(save);
     expect(await screen.findByText('Draft purchase order created.')).toBeInTheDocument();

@@ -427,9 +427,7 @@ public sealed class PrescriptionService
     public async Task<PrescriptionAggregateQueueDto> GetAggregateQueueAsync(CancellationToken ct, bool activeOnly = false)
     {
         var queue = _db.Prescriptions.AsNoTracking();
-        if (activeOnly)
-            queue = queue.Where(p => p.PrescriptionStatus != PrescriptionStatuses.Dispensed &&
-                p.PrescriptionStatus != PrescriptionStatuses.Cancelled);
+        if (activeOnly) queue = ActiveQueue(queue);
         var grouped = await queue
             .GroupBy(p => p.PrescriptionStatus)
             .Select(g => new { Status = g.Key, Count = g.Count() })
@@ -458,8 +456,7 @@ public sealed class PrescriptionService
 
         if (status == "active")
         {
-            q = q.Where(p => p.PrescriptionStatus != PrescriptionStatuses.Dispensed
-                && p.PrescriptionStatus != PrescriptionStatuses.Cancelled);
+            q = ActiveQueue(q);
         }
         else if (!string.IsNullOrWhiteSpace(status))
         {
@@ -481,6 +478,13 @@ public sealed class PrescriptionService
 
         return (list.Select(p => MapDetail(p, includeWorkflowDetails)).ToList(), new PagedMeta(page, pageSize, total));
     }
+
+    private static IQueryable<Prescription> ActiveQueue(IQueryable<Prescription> prescriptions) =>
+        prescriptions.Where(p => p.PrescriptionStatus == PrescriptionStatuses.PendingReview
+            || p.PrescriptionStatus == PrescriptionStatuses.Ready
+            || p.PrescriptionStatus == PrescriptionStatuses.PartiallyDispensed
+            || p.PrescriptionStatus == PrescriptionStatuses.AwaitingStock
+            || p.PrescriptionStatus == PrescriptionStatuses.AwaitingClarification);
 
     public async Task<PrescriptionDetailDto> GetByIdAsync(long id, CancellationToken ct)
     {

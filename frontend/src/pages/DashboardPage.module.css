@@ -68,6 +68,16 @@
   border-top: 1px solid var(--color-text-muted);
 }
 
+.zeroPoint {
+  position: absolute;
+  inset-inline-start: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+
 .positiveBar,
 .negativeBar {
   inset-inline: 24%;

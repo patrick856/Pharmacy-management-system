@@ -1,6 +1,29 @@
+.orderLine {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) minmax(11rem, 2fr) minmax(5rem, 7rem) auto;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.orderLine label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.orderLine > button {
+  margin-top: calc(0.85rem * 1.5 + 4px);
+}
+
 .productPicker {
-  position: relative;
-  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.productPicker input {
+  width: 100%;
 }
 
 .productPicker small {
@@ -9,19 +32,14 @@
 }
 
 .productResults {
-  position: absolute;
-  inset-inline: 0;
-  top: 100%;
-  z-index: 2;
   max-height: 17rem;
   overflow-y: auto;
   margin: 0.25rem 0 0;
   padding: 0.25rem;
   list-style: none;
-  background: white;
+  background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: 0.5rem;
-  box-shadow: 0 4px 12px #0002;
 }
 
 .productResults button {
@@ -39,4 +57,14 @@
 .productResults button:focus-visible {
   background: var(--color-primary);
   color: white;
+}
+
+@media (max-width: 850px) {
+  .orderLine {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .productPicker {
+    grid-column: 1 / -1;
+  }
 }

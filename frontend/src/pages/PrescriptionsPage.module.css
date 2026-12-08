@@ -1,0 +1,28 @@
+.lineFields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(5rem, 7rem);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.lineFields label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+}
+
+.lineFields input {
+  min-width: 0;
+}
+
+@media (max-width: 680px) {
+  .lineFields {
+    grid-template-columns: minmax(0, 1fr) minmax(5rem, 7rem);
+  }
+
+  .lineFields > div {
+    grid-column: 1 / -1;
+  }
+}

@@ -186,6 +186,12 @@ public sealed class WorkflowAndIntegrityTests
         Assert.Equal(active.Id, Assert.Single(activeQueue.Items).Id);
         Assert.Equal(dispensed.Id, Assert.Single(dispensedHistory.Items).Id);
         Assert.Equal(cancelled.Id, Assert.Single(cancelledHistory.Items).Id);
+
+        var unfilteredActiveQueue = await service.GetQueueAsync("active", null, 1, 20, true, ct);
+        var dashboardQueue = await service.GetAggregateQueueAsync(ct, activeOnly: true);
+        Assert.Equal(unfilteredActiveQueue.Meta.TotalItems, dashboardQueue.TotalCount);
+        Assert.DoesNotContain(PrescriptionStatuses.Dispensed, dashboardQueue.CountsByStatus.Keys);
+        Assert.DoesNotContain(PrescriptionStatuses.Cancelled, dashboardQueue.CountsByStatus.Keys);
     }
 
     [Theory]

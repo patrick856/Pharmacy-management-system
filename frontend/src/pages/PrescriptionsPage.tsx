@@ -1,12 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Modal, PromptDialog } from '../components/Modal';
 import { EmptyState, LoadingSkeleton, PageHeader, SectionCard, StatCard } from '../components/PageUI';
-import { mergeProductOptions, ProductOptionsSearch, productOptionLabel } from '../components/ProductOptionsSearch';
+import { ProductOptionsSearch, productOptionLabel } from '../components/ProductOptionsSearch';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { pharmacyApi } from '../services/pharmacyApi';
 import pageStyles from '../styles/PageUI.module.css';
-import type { PrescriptionDetail, ProductSummary } from '../types/api';
+import styles from './PrescriptionsPage.module.css';
+import type { PrescriptionDetail } from '../types/api';
 import { createIdempotencyKey, formatProductSnapshot } from '../utils/formatters';
 
 const REVIEW_OUTCOME_LABEL: Record<string, string> = {
@@ -17,8 +18,16 @@ const REVIEW_OUTCOME_LABEL: Record<string, string> = {
 
 const QUEUE_VIEWS = { active: 'Active Work Queue', dispensed: 'Dispensed Prescriptions', cancelled: 'Cancelled Prescriptions' } as const;
 type QueueView = keyof typeof QUEUE_VIEWS;
-type LineForm = { productId: string; notes: string; quantityPrescribed: string; existingItem?: string; existingProductId?: string };
-const emptyLine: LineForm = { productId: '', notes: '', quantityPrescribed: '1' };
+type LineForm = {
+  key: string;
+  productId: string;
+  productLabel: string;
+  notes: string;
+  quantityPrescribed: string;
+  existingItem?: string;
+  existingProductId?: string;
+};
+const emptyLine: LineForm = { key: '0', productId: '', productLabel: '', notes: '', quantityPrescribed: '1' };
 
 function lineInput(line: LineForm) {
   return {
@@ -29,26 +38,23 @@ function lineInput(line: LineForm) {
   };
 }
 
-function PrescriptionLineFields({ line, products, onChange }: {
+function PrescriptionLineFields({ line, onChange }: {
   line: LineForm;
-  products: ProductSummary[];
   onChange: (value: LineForm) => void;
 }) {
-  const hasSelectedOption = products.some((product) => product.id === line.productId);
-  const canKeepUnmatched = line.existingProductId === '';
   return (
-    <>
-      <label>
-        Catalogue product
-        <select value={line.productId} required={!canKeepUnmatched} onChange={(e) => onChange({ ...line, productId: e.target.value })}>
-          <option value="">{canKeepUnmatched ? `${formatProductSnapshot(line.existingItem ?? '')} (unmatched)` : 'Select product'}</option>
-          {line.productId && !hasSelectedOption && <option value={line.productId}>{formatProductSnapshot(line.existingItem ?? `Product #${line.productId}`)}</option>}
-          {products.map((product) => <option key={product.id} value={product.id}>{productOptionLabel(product)}</option>)}
-        </select>
-      </label>
+    <div className={styles.lineFields}>
+      <div>
+        <ProductOptionsSearch selectedLabel={line.productLabel} onSelect={(product) => onChange({
+          ...line, productId: product?.id ?? '', productLabel: product ? productOptionLabel(product) : '',
+        })} />
+        {!line.productId && line.existingProductId === '' && line.existingItem && (
+          <small>Unmatched item: {formatProductSnapshot(line.existingItem)}</small>
+        )}
+      </div>
       <label>Notes (optional) <input maxLength={500} value={line.notes} onChange={(e) => onChange({ ...line, notes: e.target.value })} /></label>
       <label>Quantity <input type="number" min="0.001" step="0.001" value={line.quantityPrescribed} onChange={(e) => onChange({ ...line, quantityPrescribed: e.target.value })} required /></label>
-    </>
+    </div>
   );
 }
 
@@ -69,13 +75,14 @@ export function PrescriptionsPage() {
   const [reload, setReload] = useState(0);
   const [patientName, setPatientName] = useState('');
   const [rxLines, setRxLines] = useState<LineForm[]>([emptyLine]);
-  const [products, setProducts] = useState<ProductSummary[]>([]);
+  const nextLineKey = useRef(1);
 
   const [reviewModal, setReviewModal] = useState<{ rx: PrescriptionDetail; outcome: string } | null>(null);
   const [dispenseModal, setDispenseModal] = useState<{ rx: PrescriptionDetail; line: PrescriptionDetail['lines'][number] } | null>(null);
   const [cancellingRx, setCancellingRx] = useState<PrescriptionDetail | null>(null);
   const [editingRx, setEditingRx] = useState<PrescriptionDetail | null>(null);
   const [editLines, setEditLines] = useState<LineForm[]>([]);
+  const [editError, setEditError] = useState<string | null>(null);
   const queueStatus = view === 'active' ? statusFilter : view;
   const refresh = () => setReload((current) => current + 1);
 
@@ -99,24 +106,22 @@ export function PrescriptionsPage() {
     return () => { active = false; };
   }, [queueStatus, page, search, reload, canManagePrescriptions]);
 
-  useEffect(() => {
-    if (canManagePrescriptions) pharmacyApi.listProducts()
-      .then((r) => setProducts((current) => mergeProductOptions(r.data.filter((p) => p.isActive), current)))
-      .catch((e) => setError(e.message));
-  }, [canManagePrescriptions]);
-
-  function addProductOptions(results: ProductSummary[]) {
-    setProducts((current) => mergeProductOptions(current, results));
+  function newLine() {
+    return { ...emptyLine, key: String(nextLineKey.current++) };
   }
 
   async function createPrescription(e: React.FormEvent) {
     e.preventDefault(); setError(null);
+    if (rxLines.some((line) => !line.productId)) {
+      setError('Select a search result for each prescription line.');
+      return;
+    }
     try {
       await pharmacyApi.createPrescription({
         patient: { displayName: patientName, dateOfBirth: null },
         lines: rxLines.map(lineInput),
       });
-      setPatientName(''); setRxLines([emptyLine]); setMsg('Prescription added to the review queue.'); refresh();
+      setPatientName(''); setRxLines([newLine()]); setMsg('Prescription added to the review queue.'); refresh();
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not create prescription.'); }
   }
 
@@ -176,8 +181,11 @@ export function PrescriptionsPage() {
 
   function openEditPrescription(rx: PrescriptionDetail) {
     setEditingRx(rx);
+    setEditError(null);
     setEditLines(rx.lines.map((line) => ({
+      key: line.id,
         productId: line.productId ?? '',
+      productLabel: line.productId ? formatProductSnapshot(line.prescribedItemText || `Product #${line.productId}`) : '',
         existingProductId: line.productId ?? '',
         existingItem: line.prescribedItemText,
         notes: line.directionsText,
@@ -188,7 +196,11 @@ export function PrescriptionsPage() {
   async function submitEditPrescription(e: React.FormEvent) {
     e.preventDefault();
     if (!editingRx) return;
-    setError(null);
+    setEditError(null);
+    if (editLines.some((line) => !line.productId && line.existingProductId !== '')) {
+      setEditError('Select a search result for each prescription line.');
+      return;
+    }
     try {
       await pharmacyApi.updatePrescription(editingRx.id, {
         lines: editLines.map(lineInput),
@@ -196,7 +208,7 @@ export function PrescriptionsPage() {
       setMsg(`Prescription #${editingRx.id} updated for review.`);
       setEditingRx(null);
       refresh();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Prescription update failed.'); }
+    } catch (e) { setEditError(e instanceof Error ? e.message : 'Prescription update failed.'); }
   }
 
   return (
@@ -243,18 +255,18 @@ export function PrescriptionsPage() {
               </label>
             </div>
             <h3 style={{ marginTop: 16, marginBottom: 10 }}>Prescription lines</h3>
-            <ProductOptionsSearch onResults={addProductOptions} onError={setError} />
             {rxLines.map((line, index) => (
-              <div className={pageStyles.subBox} key={index} style={{ marginBottom: 12 }}>
-                <div className="inline-fields">
-                  <PrescriptionLineFields line={line} products={products}
-                    onChange={(value) => setRxLines((old) => old.map((x, i) => i === index ? value : x))} />
-                  {rxLines.length > 1 && <button type="button" className="btn" onClick={() => setRxLines((old) => old.filter((_, i) => i !== index))}>Remove line</button>}
-                </div>
+              <div className={pageStyles.subBox} key={line.key} style={{ marginBottom: 12 }}>
+                <PrescriptionLineFields line={line}
+                  onChange={(value) => setRxLines((old) => old.map((x, i) => i === index ? value : x))} />
+                {rxLines.length > 1 && <div><button type="button" className="btn" onClick={() => setRxLines((old) => old.filter((_, i) => i !== index))}>Remove line</button></div>}
               </div>
             ))}
             <div className="form-actions">
-              <button type="button" className="btn" onClick={() => setRxLines((old) => [...old, emptyLine])}>Add prescription line</button>
+              <button type="button" className="btn" onClick={() => {
+                const line = newLine();
+                setRxLines((old) => [...old, line]);
+              }}>Add prescription line</button>
               <button className="btn btn-primary" type="submit">Add to Review Queue</button>
             </div>
           </form>
@@ -394,16 +406,14 @@ export function PrescriptionsPage() {
         onClose={() => setEditingRx(null)}
       >
         <form onSubmit={submitEditPrescription}>
-          <ProductOptionsSearch onResults={addProductOptions} onError={setError} />
           {editLines.map((line, index) => (
-            <div key={index} className={pageStyles.subBox} style={{ marginBottom: 10 }}>
+            <div key={line.key} className={pageStyles.subBox} style={{ marginBottom: 10 }}>
               <strong>Line {index + 1}</strong>
-              <div className="inline-fields">
-                <PrescriptionLineFields line={line} products={products}
-                  onChange={(value) => setEditLines((old) => old.map((item, i) => i === index ? value : item))} />
-              </div>
+              <PrescriptionLineFields line={line}
+                onChange={(value) => setEditLines((old) => old.map((item, i) => i === index ? value : item))} />
             </div>
           ))}
+          {editError && <div className="alert alert-error" role="alert">{editError}</div>}
           <div className="form-actions" style={{ justifyContent: 'flex-end' }}>
             <button type="button" className="btn" onClick={() => setEditingRx(null)}>Cancel</button>
             <button type="submit" className="btn btn-primary">Save Changes</button>

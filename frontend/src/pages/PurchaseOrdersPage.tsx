@@ -247,7 +247,7 @@ export function PurchaseOrdersPage() {
       {canManageOrders && (
         <SectionCard title={editingOrderId ? `Edit Draft Order #${editingOrderId}` : 'Create Draft Purchase Order'}>
           <form onSubmit={saveOrder}>
-            <div className="inline-fields">
+            <div className={styles.orderLine}>
               <label>Supplier <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} required disabled={Boolean(editingOrderId)}>
                 <option value="">Select supplier</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplierName}</option>)}
               </select></label>
@@ -259,7 +259,6 @@ export function PurchaseOrdersPage() {
                     onKeyDown={(e) => { if (e.key === 'Enter' && !selectedProduct) e.preventDefault(); }} />
                 </label>
                 {productSearchStatus && <small role="status">{productSearchStatus}</small>}
-                {selectedProduct && <small role="status">Selected: {selectedProduct.brandName}</small>}
                 {productResults.length > 0 && (
                   <ul className={styles.productResults} aria-label="Matching products">
                     {productResults.map((product) => (

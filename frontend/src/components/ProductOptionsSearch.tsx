@@ -1,57 +1,79 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { pharmacyApi } from '../services/pharmacyApi';
 import type { ProductSummary } from '../types/api';
+import styles from './ProductOptionsSearch.module.css';
 
 interface ProductOptionsSearchProps {
-  onResults: (products: ProductSummary[]) => void;
-  onError: (message: string | null) => void;
+  selectedLabel: string;
+  onSelect: (product: ProductSummary | null) => void;
 }
 
-export function ProductOptionsSearch({ onResults, onError }: ProductOptionsSearchProps) {
+export function ProductOptionsSearch({ selectedLabel, onSelect }: ProductOptionsSearchProps) {
   const [query, setQuery] = useState('');
+  const [results, setResults] = useState<ProductSummary[]>([]);
   const [status, setStatus] = useState('');
-  const [loading, setLoading] = useState(false);
 
-  async function search() {
+  useEffect(() => {
     const term = query.trim();
-    if (loading || !term) return;
-    setLoading(true);
-    setStatus('');
-    onError(null);
-    try {
-      const { data } = await pharmacyApi.searchProducts(term, 'partial');
-      onResults(data.items);
-      setStatus(data.items.length ? '' : 'No matching products.');
-    } catch (error) {
-      onError(error instanceof Error ? error.message : 'Could not search products.');
-    } finally {
-      setLoading(false);
-    }
-  }
+    if (!term || selectedLabel) return;
+
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      try {
+        const { data } = await pharmacyApi.searchProducts(term, 'partial', '', true, 10);
+        if (!active) return;
+        setResults(data.items);
+        setStatus(data.items.length ? '' : 'No matching products.');
+      } catch (error) {
+        if (active) setStatus(error instanceof Error ? error.message : 'Could not search products.');
+      }
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [query, selectedLabel]);
 
   return (
-    <div className="inline-fields">
+    <div className={styles.picker}>
       <label>
         Find a product
-        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)}
+        <input
+          type="search"
+          placeholder="Search by product name"
+          value={selectedLabel || query}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (selectedLabel) onSelect(null);
+            setQuery(value);
+            setResults([]);
+            setStatus(value.trim() ? 'Searching products…' : '');
+          }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              void search();
-            }
-          }} />
+            if (event.key === 'Enter') event.preventDefault();
+          }}
+        />
       </label>
-      <button type="button" className="btn" disabled={loading || !query.trim()} onClick={search}>
-        {loading ? 'Searching…' : 'Search products'}
-      </button>
-      {status && <span role="status">{status}</span>}
+      {status && <small role="status">{status}</small>}
+      {results.length > 0 && (
+        <ul className={styles.results} aria-label="Matching products">
+          {results.map((product) => (
+            <li key={product.id}>
+              <button type="button" onClick={() => {
+                setQuery('');
+                setResults([]);
+                setStatus('');
+                onSelect(product);
+              }}>
+                {productOptionLabel(product)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
-}
-
-export function mergeProductOptions(current: ProductSummary[], results: ProductSummary[]) {
-  const matches = new Set(results.map((product) => product.id));
-  return [...results, ...current.filter((product) => !matches.has(product.id))];
 }
 
 export function productOptionLabel(product: ProductSummary) {

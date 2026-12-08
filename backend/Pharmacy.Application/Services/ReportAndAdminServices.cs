@@ -76,9 +76,10 @@ public sealed class ReportService
         var sales = await _db.Sales.AsNoTracking()
             .Where(s => s.CreatedAt >= start && s.CreatedAt < end && s.SaleStatus != SaleStatuses.Voided)
             .Select(s => new { At = s.CreatedAt, Amount = s.GrandTotal }).ToListAsync(ct);
-        var refunds = await _db.CustomerReturns.AsNoTracking()
-            .Where(r => r.ProcessedAt >= start && r.ProcessedAt < end && r.ReturnStatus == ReturnStatuses.Completed)
-            .Select(r => new { At = r.ProcessedAt, Amount = r.Lines.Sum(l => l.RefundAmount) }).ToListAsync(ct);
+        var refunds = await _db.CustomerReturnLines.AsNoTracking()
+            .Where(l => l.CustomerReturn.ProcessedAt >= start && l.CustomerReturn.ProcessedAt < end &&
+                l.CustomerReturn.ReturnStatus == ReturnStatuses.Completed)
+            .Select(l => new { At = l.CustomerReturn.ProcessedAt, Amount = l.RefundAmount }).ToListAsync(ct);
 
         var netByDay = sales.Concat(refunds.Select(r => new { r.At, Amount = -r.Amount }))
             .GroupBy(x => CairoClock.DateInCairo(x.At))
