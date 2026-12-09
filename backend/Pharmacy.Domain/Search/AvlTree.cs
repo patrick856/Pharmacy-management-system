@@ -6,6 +6,7 @@ public sealed record AvlLookupResult(
     int TreeHeight,
     int KeyCount)
 {
+    public int PrefixChecks { get; init; }
     public bool IsSuccessor { get; init; }
     public bool IsPrefix { get; init; }
 }
@@ -74,50 +75,63 @@ public sealed class AvlTree
         if (prefix.Length == 0)
             return new AvlLookupResult(Array.Empty<long>(), 0, Height, KeyCount);
 
-        var ids = new HashSet<long>();
+        // Keep the search path needed to enumerate keys starting at the lower bound.
+        var path = new Stack<Node>();
         int comparisons = 0;
         int exactCount = 0;
-        Node? successor = null;
-        Visit(_root);
-
-        if (ids.Count == 0 && successor is not null)
+        var current = _root;
+        while (current is not null)
         {
-            return new AvlLookupResult(successor.ProductIds.Order().ToArray(), comparisons, Height, KeyCount)
+            comparisons++;
+            int comparison = string.CompareOrdinal(current.Key, prefix);
+            if (comparison < 0)
             {
-                IsSuccessor = true
-            };
+                current = current.Right;
+                continue;
+            }
+
+            path.Push(current);
+            if (comparison == 0)
+            {
+                exactCount = current.ProductIds.Count;
+                break;
+            }
+
+            current = current.Left;
+        }
+
+        var ids = new HashSet<long>();
+        int prefixChecks = 0;
+        while (path.TryPop(out var node))
+        {
+            prefixChecks++;
+            if (!node.Key.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                if (ids.Count == 0)
+                {
+                    return new AvlLookupResult(node.ProductIds.Order().ToArray(), comparisons, Height, KeyCount)
+                    {
+                        IsSuccessor = true,
+                        PrefixChecks = prefixChecks
+                    };
+                }
+                break;
+            }
+
+            ids.UnionWith(node.ProductIds);
+            current = node.Right;
+            while (current is not null)
+            {
+                path.Push(current);
+                current = current.Left;
+            }
         }
 
         return new AvlLookupResult(ids.Order().ToArray(), comparisons, Height, KeyCount)
         {
-            IsPrefix = ids.Count > exactCount
+            IsPrefix = ids.Count > exactCount,
+            PrefixChecks = prefixChecks
         };
-
-        void Visit(Node? node)
-        {
-            if (node is null) return;
-
-            comparisons++;
-            int comparison = string.CompareOrdinal(node.Key, prefix);
-            if (comparison < 0)
-            {
-                Visit(node.Right);
-                return;
-            }
-
-            // Prefix matches occupy one contiguous range in ordinal key order.
-            if (!node.Key.StartsWith(prefix, StringComparison.Ordinal))
-            {
-                successor = node;
-                Visit(node.Left);
-                return;
-            }
-
-            if (comparison == 0) exactCount = node.ProductIds.Count;
-            else Visit(node.Left);
-            ids.UnionWith(node.ProductIds);
-            Visit(node.Right);
-        }
     }
 
     private AvlLookupResult Search(string rawQuery, bool includeSuccessor)

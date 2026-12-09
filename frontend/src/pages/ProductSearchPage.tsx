@@ -168,7 +168,10 @@ export function ProductSearchPage() {
       {searchResult && searchResult.mode === 'exact' && (
         <section className={pageStyles.kpiGrid} aria-label="AVL search metrics">
           <StatCard label="Search Mode" value="AVL" hint="In-memory name and alias index" tone="info" />
-          <StatCard label="AVL Comparisons" value={searchResult.avlComparisons ?? 0} hint="Key comparisons made" tone="primary" />
+          <StatCard label={searchResult.avlPrefixChecks == null ? 'AVL Comparisons' : 'AVL Lookup Comparisons'}
+            value={searchResult.avlComparisons ?? 0}
+            hint={searchResult.avlPrefixChecks == null ? 'Key comparisons made' : `Prefix checks after lookup: ${searchResult.avlPrefixChecks}`}
+            tone="primary" />
           <StatCard label="Tree Height" value={searchResult.avlTreeHeight ?? 0} hint="Balanced AVL depth" tone="success" />
           <StatCard label="Total Medicines" value={medicineTotal?.toLocaleString() ?? '—'} hint="Active medicines in the catalogue" tone="neutral" />
         </section>

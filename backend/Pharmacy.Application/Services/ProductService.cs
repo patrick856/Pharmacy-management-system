@@ -64,7 +64,7 @@ public sealed class ProductService
 
             if (lookup.ProductIds.Count == 0)
             {
-                return (new ProductSearchResponseDto(Array.Empty<ProductSummaryDto>(), mode, avlComparisons, avlHeight, avlKeys),
+                return (new ProductSearchResponseDto(Array.Empty<ProductSummaryDto>(), mode, avlComparisons, avlHeight, avlKeys, lookup.PrefixChecks),
                     new PagedMeta(page, pageSize, 0));
             }
 
@@ -77,7 +77,7 @@ public sealed class ProductService
                 .ToListAsync(ct);
             var indexedToday = CairoClock.TodayInCairo();
             var indexedItems = indexedPage.Select(p => MapSummary(p, indexedToday, matchType)).ToList();
-            return (new ProductSearchResponseDto(indexedItems, mode, avlComparisons, avlHeight, avlKeys),
+            return (new ProductSearchResponseDto(indexedItems, mode, avlComparisons, avlHeight, avlKeys, lookup.PrefixChecks),
                 new PagedMeta(page, pageSize, indexedTotal));
         }
         else if (mode == "barcode")

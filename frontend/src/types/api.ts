@@ -49,6 +49,7 @@ export interface ProductSearchResponse {
   items: ProductSummary[];
   mode: string;
   avlComparisons?: number | null;
+  avlPrefixChecks?: number | null;
   avlTreeHeight?: number | null;
   avlIndexedKeys?: number | null;
 }

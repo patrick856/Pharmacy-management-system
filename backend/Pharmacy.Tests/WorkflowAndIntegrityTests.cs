@@ -38,6 +38,8 @@ public sealed class WorkflowAndIntegrityTests
         var (first, meta) = await service.SearchAsync("  PANADOL ", "exact", "medicine", true, 1, 1, default);
         var (second, _) = await service.SearchAsync("panadol", "exact", "medicine", true, 2, 1, default);
         Assert.Equal(2, meta.TotalItems);
+        Assert.True(first.AvlComparisons <= first.AvlTreeHeight);
+        Assert.True(first.AvlPrefixChecks > 0);
         Assert.Equal("Panadol Advance", Assert.Single(first.Items).BrandName);
         var extra = Assert.Single(second.Items);
         Assert.Equal("Panadol Extra", extra.BrandName);
@@ -50,6 +52,49 @@ public sealed class WorkflowAndIntegrityTests
         var next = Assert.Single(fallback.Items);
         Assert.Equal("Panadol Advance", next.BrandName);
         Assert.Equal("successor", next.SearchMatchType);
+    }
+
+    [Fact]
+    public async Task ProductIndex_AllSeededPrefixesAndShortQueriesMatchSortedReference()
+    {
+        await using var db = CreateInMemoryDb();
+        await DatabaseSeeder.SeedAsync(db, new PasswordService());
+        var index = new AvlProductIndexService();
+        await index.RebuildFromDatabaseAsync(db);
+
+        var products = await db.Products.AsNoTracking().Include(p => p.Aliases).Where(p => p.IsActive).ToListAsync();
+        var idsByKey = products.SelectMany(product => KeyNormalizer.BuildProductKeys(
+                product.BrandName, product.GenericName, product.Strength, product.DosageForm, product.Aliases.Select(a => a.AliasText))
+            .Select(key => (Key: key, product.ProductId)))
+            .ToLookup(entry => entry.Key, entry => entry.ProductId, StringComparer.Ordinal);
+        var keys = idsByKey.Select(group => group.Key).Order(StringComparer.Ordinal).ToArray();
+        var (keyCount, height, isBalanced) = index.GetStats();
+        Assert.True(isBalanced);
+        Assert.Equal(keys.Length, keyCount);
+        Assert.True(keyCount >= 15_000);
+
+        var prefixes = keys.SelectMany(key => Enumerable.Range(1, key.Length)
+            .Where(length => !char.IsHighSurrogate(key[length - 1]))
+            .Select(length => KeyNormalizer.Normalize(key[..length])));
+        const string letters = "abcdefghijklmnopqrstuvwxyz";
+        var pairs = from first in letters from second in letters select $"{first}{second}";
+        foreach (var query in prefixes.Concat(pairs).Append("zzzzzz").Distinct(StringComparer.Ordinal))
+        {
+            int position = Array.BinarySearch(keys, query, StringComparer.Ordinal);
+            int start = position >= 0 ? position : ~position;
+            var matchingKeys = keys.Skip(start).TakeWhile(key => key.StartsWith(query, StringComparison.Ordinal)).ToArray();
+            bool successor = matchingKeys.Length == 0 && start < keys.Length;
+            var expectedIds = (successor ? idsByKey[keys[start]] : matchingKeys.SelectMany(key => idsByKey[key]))
+                .Distinct().Order().ToArray();
+            var result = index.SearchPrefixOrSuccessor(query);
+
+            Assert.True(result.Comparisons > 0 && result.Comparisons <= height,
+                $"Query '{query}' took {result.Comparisons} comparisons for height {height}.");
+            Assert.Equal(expectedIds, result.ProductIds);
+            Assert.Equal(successor, result.IsSuccessor);
+            Assert.Equal(!successor && expectedIds.Length > idsByKey[query].Count(), result.IsPrefix);
+            Assert.Equal(matchingKeys.Length + (start + matchingKeys.Length < keys.Length ? 1 : 0), result.PrefixChecks);
+        }
     }
 
     [Fact]

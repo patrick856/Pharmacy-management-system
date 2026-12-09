@@ -59,7 +59,8 @@ public sealed record ProductSearchResponseDto(
     string Mode,
     int? AvlComparisons,
     int? AvlTreeHeight,
-    int? AvlIndexedKeys);
+    int? AvlIndexedKeys,
+    int? AvlPrefixChecks = null);
 
 public sealed record CreateProductRequest(
     string ProductCode,
