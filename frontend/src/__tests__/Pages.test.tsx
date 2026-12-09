@@ -38,6 +38,7 @@ vi.mock('../services/pharmacyApi', () => ({
     getSalesReport: vi.fn(),
     getPrescriptionWorkQueueReport: vi.fn(),
     listBatches: vi.fn(),
+    getBatchMovements: vi.fn(),
     approveRelease: vi.fn(),
     listSuppliers: vi.fn(),
     updateSupplier: vi.fn(),
@@ -309,6 +310,27 @@ describe('Redesigned Pages Across Roles', () => {
     expect(await screen.findByRole('heading', { name: 'Product: Updated Medicine' })).toBeInTheDocument();
     expect(pharmacyApi.updateProduct).toHaveBeenCalledWith('2', expect.objectContaining({ brandName: 'Updated Medicine' }));
     expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument();
+  });
+
+  it('shows the selected batch movements inside a dismissible dialog', async () => {
+    vi.mocked(pharmacyApi.getBatchMovements).mockResolvedValueOnce({
+      data: [{
+        id: '1', batchId: '10', actorName: 'Demo Admin', movementType: 'receipt',
+        quantityDelta: '20', reason: 'Supplier delivery', occurredAt: '2026-12-01T10:00:00Z',
+      }],
+    });
+    render(<BatchesPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Movements' }));
+    const dialog = screen.getByRole('dialog', { name: 'Movement Ledger' });
+    expect(dialog).toHaveAccessibleDescription('Panadol Extra (Lot LOT-90)');
+    expect(await within(dialog).findByText('Supplier delivery')).toBeInTheDocument();
+    expect(pharmacyApi.getBatchMovements).toHaveBeenCalledWith('10');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByText('Supplier delivery')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Movements' })).toBeInTheDocument();
   });
 
   it('opens custom Quarantine modal on BatchesPage', async () => {

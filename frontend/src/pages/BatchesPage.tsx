@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { PromptDialog } from '../components/Modal';
+import { Modal, PromptDialog } from '../components/Modal';
 import { EmptyState, LoadingSkeleton, PageHeader, SectionCard, StatCard } from '../components/PageUI';
 import { StatusBadge } from '../components/StatusBadge';
 import { pharmacyApi } from '../services/pharmacyApi';
@@ -22,6 +22,7 @@ export function BatchesPage() {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [loading, setLoading] = useState(true);
   const [movements, setMovements] = useState<StockMovement[] | null>(null);
+  const [movementError, setMovementError] = useState<string | null>(null);
   const [selectedBatch, setSelectedBatch] = useState<Batch | null>(null);
   const [batchModal, setBatchModal] = useState<{ batch: Batch; action: BatchActionKind } | null>(null);
   const isRelease = batchModal?.action === 'release' || batchModal?.action === 'approve';
@@ -40,10 +41,25 @@ export function BatchesPage() {
 
   useEffect(() => { void load(); }, []);
 
-  async function viewMovements(batch: Batch) {
+  useEffect(() => {
+    if (!selectedBatch) return;
+
+    let active = true;
+    pharmacyApi.getBatchMovements(selectedBatch.id)
+      .then((res) => {
+        if (active) setMovements(res.data);
+      })
+      .catch((err: unknown) => {
+        if (active) setMovementError(err instanceof Error ? err.message : 'Could not load stock movements.');
+      });
+
+    return () => { active = false; };
+  }, [selectedBatch]);
+
+  function viewMovements(batch: Batch) {
+    setMovements(null);
+    setMovementError(null);
     setSelectedBatch(batch);
-    const res = await pharmacyApi.getBatchMovements(batch.id);
-    setMovements(res.data);
   }
 
   async function submitBatchAction(reason: string) {
@@ -171,7 +187,7 @@ export function BatchesPage() {
                       </td>
                       <td>
                         <div className="table-actions">
-                          <button type="button" className="btn" onClick={() => void viewMovements(b)}>Movements</button>
+                          <button type="button" className="btn" aria-haspopup="dialog" onClick={() => viewMovements(b)}>Movements</button>
                           {b.status === 'available' && (
                             <button type="button" className="btn btn-danger" onClick={() => setBatchModal({ batch: b, action: 'quarantine' })}>Quarantine</button>
                           )}
@@ -194,19 +210,20 @@ export function BatchesPage() {
         </SectionCard>
       )}
 
-      {movements && selectedBatch && (
-        <SectionCard
-          title={`Movement Ledger — ${selectedBatch.productName} (Lot ${selectedBatch.lotNumber})`}
-          count={movements.length}
-          actions={
-            <button type="button" className="btn" onClick={() => { setMovements(null); setSelectedBatch(null); }}>
-              Close Ledger
-            </button>
-          }
+      {selectedBatch && (
+        <Modal
+          open
+          wide
+          title="Movement Ledger"
+          subtitle={`${selectedBatch.productName} (Lot ${selectedBatch.lotNumber})`}
+          onClose={() => setSelectedBatch(null)}
         >
-          {movements.length === 0 ? (
+          {movementError && <div className="alert alert-error" role="alert">{movementError}</div>}
+          {!movements && !movementError && <p role="status">Loading stock movements…</p>}
+          {movements?.length === 0 && (
             <EmptyState symbol="◷" title="No movements recorded" body="Stock movements for this batch will appear here." />
-          ) : (
+          )}
+          {movements && movements.length > 0 && (
             <div className="table-wrap">
               <table>
                 <thead>
@@ -230,7 +247,7 @@ export function BatchesPage() {
               </table>
             </div>
           )}
-        </SectionCard>
+        </Modal>
       )}
 
       <PromptDialog
