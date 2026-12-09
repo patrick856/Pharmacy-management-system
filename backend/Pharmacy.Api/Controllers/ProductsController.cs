@@ -86,4 +86,10 @@ public sealed class ProductsController : ControllerBase
     [Authorize(Policy = "PharmacistOnly")]
     public async Task<ActionResult<ApiResponse<ProductSummaryDto>>> Deactivate(long productId, CancellationToken ct) =>
         Ok(new ApiResponse<ProductSummaryDto>(await _service.DeactivateAsync(productId, User.GetUserId(), ct)));
+
+    [HttpPost("{productId:long}/quarantine-stock")]
+    [Authorize(Policy = "AdminOnly")]
+    public async Task<ActionResult<ApiResponse<ProductSummaryDto>>> QuarantineStock(
+        long productId, [FromBody] BatchActionReasonRequest req, CancellationToken ct) =>
+        Ok(new ApiResponse<ProductSummaryDto>(await _service.QuarantineStockAsync(productId, req.Reason, User.GetUserId(), ct)));
 }

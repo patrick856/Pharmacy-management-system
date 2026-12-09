@@ -238,6 +238,40 @@ public sealed class WorkflowAndIntegrityTests
     }
 
     [Fact]
+    public async Task QuarantineMedicineStock_BlocksSaleableBatchesAndAuditsOnce()
+    {
+        await using var db = CreateInMemoryDb();
+        await DatabaseSeeder.SeedAsync(db, new PasswordService());
+        var admin = await db.UserAccounts.FirstAsync(u => u.Role.RoleName == RoleNames.Admin);
+        var pharmacist = await db.UserAccounts.FirstAsync(u => u.Role.RoleName == RoleNames.Pharmacist);
+        var product = await db.Products.Include(p => p.Batches).FirstAsync(p => p.ProductCode == "MED-001");
+        var today = CairoClock.TodayInCairo();
+        var before = product.Batches.ToDictionary(b => b.BatchId, b => (b.Status, b.QuantityAvailable, b.IsEligibleForSale(today)));
+        Assert.True(before.Values.Count(batch => batch.Item3) >= 2);
+        var audit = new AuditService(db);
+        var service = new ProductService(db, new AvlProductIndexService(), audit);
+
+        var updated = await service.QuarantineStockAsync(product.ProductId, "Packaging damage", admin.UserId, default);
+        Assert.True(updated.IsActive);
+        Assert.Equal("blocked_stock_only", updated.Availability);
+        foreach (var batch in product.Batches)
+        {
+            var (status, quantity, wasSaleable) = before[batch.BatchId];
+            Assert.Equal(wasSaleable ? BatchStatuses.Quarantined : status, batch.Status);
+            Assert.Equal(quantity, batch.QuantityAvailable);
+        }
+
+        await service.QuarantineStockAsync(product.ProductId, "Packaging damage", admin.UserId, default);
+        var entry = await db.AuditLogs.SingleAsync(log => log.Action == "product.stock_quarantined");
+        Assert.Equal("Packaging damage", entry.Reason);
+        Assert.Equal(admin.UserId, entry.ActorUserId);
+
+        var error = await Assert.ThrowsAsync<AppException>(() => new SalesService(db, audit).CheckoutAsync(
+            new CheckoutRequest(null, [new CheckoutLineInput(updated.Id, "1")], PaymentMethods.Cash), pharmacist.UserId, default));
+        Assert.Equal("INSUFFICIENT_STOCK", error.Code);
+    }
+
+    [Fact]
     public async Task Checkout_BlockedQuarantinedBatchOnly_ThrowsConflict()
     {
         await using var db = CreateInMemoryDb();

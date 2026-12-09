@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { PromptDialog } from '../components/Modal';
 import { EmptyState, LoadingSkeleton, PageHeader, SectionCard, StatCard } from '../components/PageUI';
+import { productOptionLabel } from '../components/ProductOptionsSearch';
 import { StatusBadge } from '../components/StatusBadge';
 import { useAuth } from '../context/AuthContext';
 import { pharmacyApi } from '../services/pharmacyApi';
@@ -10,11 +12,15 @@ import { formatEgp } from '../utils/formatters';
 
 export function ProductSearchPage() {
   const { user } = useAuth();
+  const canQuarantine = user?.role === 'Admin';
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<'exact' | 'barcode' | 'partial'>('exact');
   const [category, setCategory] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [quarantineTarget, setQuarantineTarget] = useState<ProductSummary | null>(null);
+  const [quarantining, setQuarantining] = useState(false);
+  const [quarantineMessage, setQuarantineMessage] = useState<string | null>(null);
   const [searchResult, setSearchResult] = useState<ProductSearchResponse | null>(null);
   const [medicineTotal, setMedicineTotal] = useState<number | null>(null);
   const [catalogue, setCatalogue] = useState<ProductSummary[]>([]);
@@ -86,6 +92,27 @@ export function ProductSearchPage() {
   async function runAvlDemo() {
     const res = await pharmacyApi.avlDemo(1000);
     setBenchmark(res.data.benchmarkRuns);
+  }
+
+  async function confirmQuarantine(reason: string) {
+    if (!canQuarantine || !quarantineTarget || quarantining) return;
+    setQuarantineTarget(null);
+    setQuarantining(true);
+    setQuarantineMessage(null);
+    setError(null);
+    try {
+      const { data } = await pharmacyApi.quarantineProductStock(quarantineTarget.id, reason);
+      const updateStock = (product: ProductSummary) => product.id === data.id
+        ? { ...product, saleableQuantity: data.saleableQuantity, availability: data.availability }
+        : product;
+      setCatalogue((current) => current.map(updateStock));
+      setSearchResult((current) => current && { ...current, items: current.items.map(updateStock) });
+      setQuarantineMessage(`Stock for ${productOptionLabel(data)} is on hold.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not quarantine medicine stock.');
+    } finally {
+      setQuarantining(false);
+    }
   }
 
   const displayed = searchResult ? searchResult.items : catalogue;
@@ -164,6 +191,7 @@ export function ProductSearchPage() {
       </form>
 
       {error && <div className="alert alert-error" role="alert" style={{ marginBottom: 0 }}>{error}</div>}
+      {quarantineMessage && <div className="alert alert-success" role="status">{quarantineMessage}</div>}
 
       {searchResult && searchResult.mode === 'exact' && (
         <section className={pageStyles.kpiGrid} aria-label="AVL search metrics">
@@ -258,7 +286,7 @@ export function ProductSearchPage() {
                   <th style={{ textAlign: 'right' }}>Price</th>
                   <th style={{ textAlign: 'right' }}>Saleable Stock</th>
                   <th>Status</th>
-                  <th>Details</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -271,7 +299,15 @@ export function ProductSearchPage() {
                     <td style={{ textAlign: 'right' }}><strong>{formatEgp(p.salePrice)}</strong></td>
                     <td style={{ textAlign: 'right' }}>{p.saleableQuantity} {p.unitOfMeasure}</td>
                     <td><StatusBadge status={p.availability} /></td>
-                    <td><Link to={`/products/${p.id}`} className="btn">View</Link></td>
+                    <td>
+                      <div className="table-actions">
+                        <Link to={`/products/${p.id}`} className="btn">View</Link>
+                        {canQuarantine && p.category === 'medicine' && p.availability === 'in_stock' && (
+                          <button type="button" className="btn btn-danger" disabled={quarantining}
+                            onClick={() => setQuarantineTarget(p)}>Quarantine Stock</button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -296,6 +332,17 @@ export function ProductSearchPage() {
           </nav>
         )}
       </SectionCard>
+      <PromptDialog
+        open={canQuarantine && quarantineTarget !== null}
+        title="Quarantine Medicine Stock"
+        subtitle={quarantineTarget ? `This will block all currently saleable batches of ${productOptionLabel(quarantineTarget)} from checkout and dispensing.` : undefined}
+        label="Quarantine reason"
+        multiline
+        tone="danger"
+        confirmLabel="Quarantine Stock"
+        onCancel={() => setQuarantineTarget(null)}
+        onConfirm={(reason) => void confirmQuarantine(reason)}
+      />
     </div>
   );
 }

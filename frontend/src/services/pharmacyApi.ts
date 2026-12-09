@@ -48,6 +48,8 @@ export const pharmacyApi = {
     apiFetch<ProductSummary>(`/products/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   deactivateProduct: (id: string) =>
     apiFetch<ProductSummary>(`/products/${id}/deactivate`, { method: 'POST' }),
+  quarantineProductStock: (id: string, reason: string) =>
+    apiFetch<ProductSummary>(`/products/${id}/quarantine-stock`, { method: 'POST', body: JSON.stringify({ reason }) }),
   avlDemo: (datasetSize = 1000) =>
     apiFetch<{
       liveIndex: { keyCount: number; treeHeight: number; isBalanced: boolean };

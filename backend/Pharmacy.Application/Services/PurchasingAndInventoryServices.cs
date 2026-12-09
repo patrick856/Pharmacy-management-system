@@ -597,9 +597,7 @@ public sealed class InventoryService
             .FirstOrDefaultAsync(b => b.BatchId == batchId, ct)
             ?? throw AppException.NotFound("Batch not found.");
 
-        batch.Status = BatchStatuses.Quarantined;
-        batch.ReleaseRequested = false;
-        batch.ReleaseRequestReason = null;
+        batch.Quarantine();
         await _db.SaveChangesAsync(ct);
 
         await _audit.RecordAsync(actorUserId, "batch.quarantined", "batch", batch.BatchId.ToString(), reason.Trim(), ct: ct);

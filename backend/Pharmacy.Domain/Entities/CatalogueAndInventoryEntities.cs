@@ -78,6 +78,13 @@ public sealed class Batch
         Status == BatchStatuses.Available
         && QuantityAvailable > 0m
         && (!ExpiryDate.HasValue || ExpiryDate.Value > todayInCairo);
+
+    public void Quarantine()
+    {
+        Status = BatchStatuses.Quarantined;
+        ReleaseRequested = false;
+        ReleaseRequestReason = null;
+    }
 }
 
 public sealed class StockMovement

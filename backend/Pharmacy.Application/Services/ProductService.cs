@@ -293,6 +293,32 @@ public sealed class ProductService
         return MapSummary(product, CairoClock.TodayInCairo());
     }
 
+    public async Task<ProductSummaryDto> QuarantineStockAsync(long productId, string reason, long actorUserId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
+            throw AppException.Validation("reason", "Enter a quarantine reason of up to 500 characters.");
+
+        await using var tx = await _db.Database.BeginTransactionAsync(ct);
+        var product = await _db.Products.Include(p => p.Aliases).Include(p => p.Batches)
+            .FirstOrDefaultAsync(p => p.ProductId == productId, ct)
+            ?? throw AppException.NotFound("Product not found.");
+        if (product.Category != ProductCategories.Medicine)
+            throw AppException.Validation("productId", "Select a medicine to quarantine its stock.");
+
+        var today = CairoClock.TodayInCairo();
+        var batches = product.Batches.Where(b => b.IsEligibleForSale(today)).ToList();
+        if (batches.Count > 0)
+        {
+            foreach (var batch in batches) batch.Quarantine();
+            await _db.SaveChangesAsync(ct);
+            await _audit.RecordAsync(actorUserId, "product.stock_quarantined", "product", productId.ToString(), reason.Trim(),
+                new { batchIds = batches.Select(b => b.BatchId.ToString()).ToArray() }, ct);
+        }
+
+        await tx.CommitAsync(ct);
+        return MapSummary(product, today);
+    }
+
     private async Task SyncAvlAfterCommitAsync(Product product, CancellationToken ct)
     {
         try

@@ -47,6 +47,7 @@ vi.mock('../services/pharmacyApi', () => ({
     searchProducts: vi.fn(),
     getProduct: vi.fn(),
     updateProduct: vi.fn(),
+    quarantineProductStock: vi.fn(),
     listPurchaseOrders: vi.fn(),
     createPurchaseOrder: vi.fn(),
     updatePurchaseOrder: vi.fn(),
@@ -296,6 +297,36 @@ describe('Redesigned Pages Across Roles', () => {
     expect(await screen.findByText('Catalogue Product 1')).toBeInTheDocument();
     expect(pharmacyApi.listProducts).toHaveBeenLastCalledWith('medicine', 1);
     expect(screen.queryByRole('navigation', { name: 'Catalogue pagination' })).not.toBeInTheDocument();
+  });
+
+  it('lets only Admin quarantine catalogue stock with a reason and updates availability', async () => {
+    const admin = mockUser;
+    mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
+    const product: ProductSummary = {
+      id: '2', productCode: 'MED-002', brandName: 'Demo Medicine', unitOfMeasure: 'pack',
+      category: 'medicine', prescriptionClass: 'OTC', salePrice: '50.00', currencyCode: 'EGP',
+      isActive: true, saleableQuantity: '20', availability: 'in_stock', aliases: [],
+    };
+    vi.mocked(pharmacyApi.listProducts).mockResolvedValue({ data: [product] });
+    vi.mocked(pharmacyApi.quarantineProductStock).mockResolvedValue({
+      data: { ...product, saleableQuantity: '0', availability: 'blocked_stock_only' },
+    });
+
+    const { rerender } = render(<MemoryRouter><ProductSearchPage /></MemoryRouter>);
+    await screen.findByText('Demo Medicine');
+    expect(screen.queryByRole('button', { name: 'Quarantine Stock' })).not.toBeInTheDocument();
+    mockUser = admin;
+    rerender(<MemoryRouter><ProductSearchPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole('button', { name: 'Quarantine Stock' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Quarantine Medicine Stock' }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Quarantine Stock' }));
+    expect(pharmacyApi.quarantineProductStock).not.toHaveBeenCalled();
+    fireEvent.change(dialog.getByLabelText('Quarantine reason'), { target: { value: 'Packaging damage' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Quarantine Stock' }));
+
+    expect(await screen.findByText('Blocked stock only')).toBeInTheDocument();
+    expect(screen.getByText('0 pack')).toBeInTheDocument();
+    expect(pharmacyApi.quarantineProductStock).toHaveBeenCalledWith('2', 'Packaging damage');
   });
 
   it('lets Admin edit and save an existing product', async () => {
