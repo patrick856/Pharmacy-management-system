@@ -109,6 +109,8 @@
 }
 
 .metricLink {
+  cursor: pointer;
+  text-align: start;
   transition: transform 160ms ease, box-shadow 160ms ease;
 }
 

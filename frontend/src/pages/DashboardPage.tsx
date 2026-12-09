@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Modal } from '../components/Modal';
 import { LoadingSkeleton, PageHeader, SectionCard, StatCard } from '../components/PageUI';
 import { SegmentedBar } from '../components/reports/ReportWidgets';
 import { useAuth } from '../context/AuthContext';
@@ -24,6 +25,24 @@ const ORDERS = [
   ['received', 'Fully Received'],
   ['cancelled', 'Cancelled'],
 ];
+
+const INVENTORY_CARDS = [
+  {
+    section: 'low-stock', label: 'Low Stock Items', key: 'lowStockCount', tone: 'warn',
+    description: 'Active products with saleable stock at or below the low-stock threshold.',
+    actionTo: '/purchase-orders', actionLabel: 'Open Purchase Orders',
+  },
+  {
+    section: 'near-expiry', label: 'Near-Expiry Batches', key: 'nearExpiryCount', tone: 'warn',
+    description: 'Batches with stock on hand that are approaching their expiry date.',
+    actionTo: '/products/search', actionLabel: 'Open Product Catalogue',
+  },
+  {
+    section: 'blocked', label: 'Blocked / Quarantined', key: 'blockedCount', tone: 'danger',
+    description: 'Quarantined, recalled, and expired batches are excluded from checkout.',
+    actionTo: '/products/search', actionLabel: 'Open Product Catalogue',
+  },
+] as const;
 
 function NetSalesChart({ days }: { days: AdminDashboard['dailyNetSales'] }) {
   const amounts = days.map((day) => Number(day.netSales));
@@ -78,6 +97,8 @@ export function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [salesUnavailable, setSalesUnavailable] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [selectedInventoryCard, setSelectedInventoryCard] = useState<typeof INVENTORY_CARDS[number] | null>(null);
+  const inventoryCardButton = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!role) return;
@@ -115,6 +136,12 @@ export function DashboardPage() {
     return { key: status, label: status.replaceAll('_', ' '), value: count, displayValue: String(count), color };
   });
   const activePrescriptionCount = rxSegments.reduce((total, segment) => total + segment.value, 0);
+
+  function closeInventorySummary() {
+    setSelectedInventoryCard(null);
+    inventoryCardButton.current?.focus();
+  }
+
   return (
     <div className={pageStyles.page}>
       <PageHeader
@@ -174,21 +201,32 @@ export function DashboardPage() {
           <StatCard label="Saleable Valuation" to="/reports/inventory#saleable-valuation"
             value={formatEgp(inventoryReport.saleableValuation ?? '0.00')} hint="Eligible non-expired stock" />
         )}
-        {inventory && (
-          <>
-            <StatCard label="Low Stock Items" to={isAdmin ? '/reports/inventory?section=low-stock' : undefined}
-              value={inventory.lowStockCount} tone={inventory.lowStockCount ? 'warn' : 'success'} />
-            <StatCard label="Near-Expiry Batches" to={isAdmin ? '/reports/inventory?section=near-expiry' : undefined}
-              value={inventory.nearExpiryCount} tone={inventory.nearExpiryCount ? 'warn' : 'success'} />
-            <StatCard label="Blocked / Quarantined" to={isAdmin ? '/reports/inventory?section=blocked' : undefined}
-              value={inventory.blockedCount} tone={inventory.blockedCount ? 'danger' : 'success'} />
-          </>
-        )}
+        {inventory && INVENTORY_CARDS.map((card) => (
+          <StatCard key={card.key} label={card.label} value={inventory[card.key]}
+            tone={inventory[card.key] ? card.tone : 'success'}
+            to={isAdmin ? '/reports/inventory?section=' + card.section : undefined}
+            onClick={(event) => {
+              inventoryCardButton.current = event.currentTarget;
+              setSelectedInventoryCard(card);
+            }} />
+        ))}
         {rxQueue && (
           <StatCard label="Prescriptions in Queue" to="/prescriptions" value={activePrescriptionCount}
             hint={'Pending review: ' + (rxQueue.countsByStatus.pending_review ?? 0)} tone="info" />
         )}
       </section>
+
+      {!isAdmin && inventory && selectedInventoryCard && (
+        <Modal open title={selectedInventoryCard.label} onClose={closeInventorySummary}
+          footer={(
+            <>
+              <button type="button" className="btn" autoFocus onClick={closeInventorySummary}>Close</button>
+              <Link className="btn btn-primary" to={selectedInventoryCard.actionTo}>{selectedInventoryCard.actionLabel}</Link>
+            </>
+          )}>
+          <p><strong>{inventory[selectedInventoryCard.key]}</strong> · {selectedInventoryCard.description}</p>
+        </Modal>
+      )}
 
       {rxQueue && (
         <SegmentedBar

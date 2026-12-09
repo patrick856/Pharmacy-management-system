@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { MouseEventHandler, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import styles from '../styles/PageUI.module.css';
 
@@ -55,12 +55,14 @@ export function StatCard({
   hint,
   tone = 'primary',
   to,
+  onClick,
 }: {
   label: string;
   value: string | number;
   hint?: string;
   tone?: Tone;
   to?: string;
+  onClick?: MouseEventHandler<HTMLButtonElement>;
 }) {
   const className = `${styles.kpiCard} ${TONE_CLASS[tone]}`;
   const content = (
@@ -71,9 +73,12 @@ export function StatCard({
     </>
   );
 
-  return to
-    ? <Link to={to} className={`${className} ${styles.metricLink}`}>{content}</Link>
-    : <div className={className}>{content}</div>;
+  const interactiveClass = `${className} ${styles.metricLink}`;
+  if (to) return <Link to={to} className={interactiveClass}>{content}</Link>;
+  if (onClick) {
+    return <button type="button" className={interactiveClass} onClick={onClick}>{content}</button>;
+  }
+  return <div className={className}>{content}</div>;
 }
 
 export function SectionCard({

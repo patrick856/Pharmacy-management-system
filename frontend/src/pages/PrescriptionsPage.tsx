@@ -78,6 +78,7 @@ export function PrescriptionsPage() {
   const nextLineKey = useRef(1);
 
   const [reviewModal, setReviewModal] = useState<{ rx: PrescriptionDetail; outcome: string } | null>(null);
+  const [restockingRxId, setRestockingRxId] = useState<string | null>(null);
   const [dispenseModal, setDispenseModal] = useState<{ rx: PrescriptionDetail; line: PrescriptionDetail['lines'][number] } | null>(null);
   const [cancellingRx, setCancellingRx] = useState<PrescriptionDetail | null>(null);
   const [editingRx, setEditingRx] = useState<PrescriptionDetail | null>(null);
@@ -135,12 +136,28 @@ export function PrescriptionsPage() {
     if (!reviewModal) return;
     const { rx, outcome } = reviewModal;
     setReviewModal(null);
+    await saveReview(rx.id, outcome, note);
+  }
+
+  async function saveReview(rxId: string, outcome: string, note: string) {
     setError(null);
+    setMsg(null);
     try {
-      await pharmacyApi.reviewPrescription(rx.id, outcome, note);
-      setMsg(`Prescription #${rx.id} marked ${outcome}.`);
+      const { data } = await pharmacyApi.reviewPrescription(rxId, outcome, note);
+      setList((current) => current.map((rx) => rx.id === rxId ? data : rx));
+      setMsg(outcome === 'ready' ? `Prescription #${rxId} is ready to dispense.` : `Prescription #${rxId} marked ${outcome}.`);
       refresh();
     } catch (e) { setError(e instanceof Error ? e.message : 'Review could not be saved.'); }
+  }
+
+  async function markStockAvailable(rx: PrescriptionDetail) {
+    if (restockingRxId !== null) return;
+    setRestockingRxId(rx.id);
+    try {
+      await saveReview(rx.id, 'ready', rx.reviewNote ?? '');
+    } finally {
+      setRestockingRxId(null);
+    }
   }
 
   function startDispense(rx: PrescriptionDetail, line: PrescriptionDetail['lines'][number]) {
@@ -332,6 +349,12 @@ export function PrescriptionsPage() {
                             <button type="button" className="btn" onClick={() => setReviewModal({ rx, outcome: 'awaiting_stock' })}>Awaiting Stock</button>
                           </>
                         )}
+                        {rx.prescriptionStatus === 'awaiting_stock' && (
+                          <button type="button" className="btn btn-primary" disabled={restockingRxId !== null}
+                            onClick={() => void markStockAvailable(rx)}>
+                            {restockingRxId === rx.id ? 'Marking ready…' : 'Stock is back — Ready to dispense'}
+                          </button>
+                        )}
                         {(rx.prescriptionStatus === 'ready' || rx.prescriptionStatus === 'partially_dispensed') && (
                           rx.lines.filter((line) => Number(line.quantityRemaining) > 0).map((line) => (
                             <button key={line.id} type="button" className="btn btn-primary" onClick={() => startDispense(rx, line)}>
@@ -339,7 +362,8 @@ export function PrescriptionsPage() {
                             </button>
                           ))
                         )}
-                        <button type="button" className="btn btn-danger" onClick={() => setCancellingRx(rx)}>Cancel</button>
+                        <button type="button" className="btn btn-danger" disabled={restockingRxId === rx.id}
+                          onClick={() => setCancellingRx(rx)}>Cancel</button>
                       </div>
                     </td>}
                   </tr>

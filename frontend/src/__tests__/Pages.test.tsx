@@ -54,6 +54,7 @@ vi.mock('../services/pharmacyApi', () => ({
     listSales: vi.fn(),
     getPrescriptionQueue: vi.fn(),
     createPrescription: vi.fn(),
+    reviewPrescription: vi.fn(),
     listUsers: vi.fn(),
     listAuditLogs: vi.fn(),
   },
@@ -214,7 +215,19 @@ describe('Redesigned Pages Across Roles', () => {
 
     expect(await screen.findByText('Pharmacist Dashboard')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Checkout (POS)' })).toBeInTheDocument();
-    expect(await screen.findByText('Low Stock Items')).toBeInTheDocument();
+    const lowStockCard = await screen.findByRole('button', { name: /Low Stock Items/ });
+    fireEvent.click(lowStockCard);
+    const stockSummary = screen.getByRole('dialog', { name: 'Low Stock Items' });
+    expect(within(stockSummary).getByRole('link', { name: 'Open Purchase Orders' })).toHaveAttribute('href', '/purchase-orders');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(lowStockCard).toHaveFocus();
+    for (const label of ['Near-Expiry Batches', 'Blocked / Quarantined']) {
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(label) }));
+      const summary = screen.getByRole('dialog', { name: label });
+      expect(within(summary).getByRole('link', { name: 'Open Product Catalogue' })).toHaveAttribute('href', '/products/search');
+      fireEvent.click(within(summary).getByRole('button', { name: 'Close' }));
+    }
     expect(screen.queryByText('Saleable Valuation')).not.toBeInTheDocument();
     expect(screen.queryByText('Net Sales')).not.toBeInTheDocument();
     const queueCard = await screen.findByRole('link', { name: /Prescriptions in Queue/ });
@@ -462,6 +475,38 @@ describe('Redesigned Pages Across Roles', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Correct details' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.getByText('Correct Prescription #7')).toBeInTheDocument();
+  });
+
+  it('lets a pharmacist mark a prescription awaiting stock ready to dispense', async () => {
+    mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
+    const awaitingStock: PrescriptionDetail = {
+      id: '7', patientName: 'Fictional Patient', source: 'paper', prescriptionStatus: 'awaiting_stock',
+      createdAt: '2026-12-08T10:00:00Z', reviewNote: 'Waiting for delivery', flags: [], dispenses: [],
+      lines: [{
+        id: '71', productId: '2', prescribedItemText: 'Augmentin 1g', directionsText: '',
+        quantityPrescribed: '1', quantityDispensed: '0', quantityRemaining: '1', lineStatus: 'awaiting_stock',
+      }],
+    };
+    const ready = {
+      ...awaitingStock, prescriptionStatus: 'ready',
+      lines: awaitingStock.lines.map((line) => ({ ...line, lineStatus: 'ready' })),
+    };
+    vi.mocked(pharmacyApi.getPrescriptionQueue).mockResolvedValueOnce({ data: [awaitingStock] })
+      .mockResolvedValue({ data: [ready] });
+    vi.mocked(pharmacyApi.reviewPrescription).mockRejectedValueOnce(new Error('Review temporarily unavailable'))
+      .mockResolvedValueOnce({ data: ready });
+
+    render(<PrescriptionsPage />);
+
+    const restockButton = await screen.findByRole('button', { name: /Stock is back/ });
+    expect(screen.queryByRole('button', { name: /Dispense Augmentin/ })).not.toBeInTheDocument();
+    fireEvent.click(restockButton);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Review temporarily unavailable');
+    expect(restockButton).toBeEnabled();
+    fireEvent.click(restockButton);
+    expect(pharmacyApi.reviewPrescription).toHaveBeenLastCalledWith('7', 'ready', 'Waiting for delivery');
+    expect(await screen.findByRole('button', { name: /Dispense Augmentin/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Stock is back/ })).not.toBeInTheDocument();
   });
 
   it('records prescriptions with just a product and separates completed records from the active queue', async () => {
