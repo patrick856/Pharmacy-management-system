@@ -27,6 +27,32 @@ public sealed class WorkflowAndIntegrityTests
     }
 
     [Fact]
+    public async Task ProductSearch_PanadolPrefixReturnsBothProductsAcrossPages()
+    {
+        await using var db = CreateInMemoryDb();
+        await DatabaseSeeder.SeedAsync(db, new PasswordService());
+        var index = new AvlProductIndexService();
+        await index.RebuildFromDatabaseAsync(db);
+        var service = new ProductService(db, index, new AuditService(db));
+
+        var (first, meta) = await service.SearchAsync("  PANADOL ", "exact", "medicine", true, 1, 1, default);
+        var (second, _) = await service.SearchAsync("panadol", "exact", "medicine", true, 2, 1, default);
+        Assert.Equal(2, meta.TotalItems);
+        Assert.Equal("Panadol Advance", Assert.Single(first.Items).BrandName);
+        var extra = Assert.Single(second.Items);
+        Assert.Equal("Panadol Extra", extra.BrandName);
+        Assert.Equal("prefix", extra.SearchMatchType);
+
+        var (exact, _) = await service.SearchAsync("panadol extra", "exact", "medicine", true, 1, 10, default);
+        Assert.Equal("exact", Assert.Single(exact.Items).SearchMatchType);
+
+        var (fallback, _) = await service.SearchAsync("panadok", "exact", "medicine", true, 1, 10, default);
+        var next = Assert.Single(fallback.Items);
+        Assert.Equal("Panadol Advance", next.BrandName);
+        Assert.Equal("successor", next.SearchMatchType);
+    }
+
+    [Fact]
     public async Task RecentSalesSeed_CoversFourteenDaysAndKeepsBalancesOnRestart()
     {
         await using var db = CreateInMemoryDb();

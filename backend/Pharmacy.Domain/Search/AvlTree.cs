@@ -7,6 +7,7 @@ public sealed record AvlLookupResult(
     int KeyCount)
 {
     public bool IsSuccessor { get; init; }
+    public bool IsPrefix { get; init; }
 }
 
 /// <summary>
@@ -66,6 +67,58 @@ public sealed class AvlTree
     public AvlLookupResult SearchExact(string rawQuery) => Search(rawQuery, includeSuccessor: false);
 
     public AvlLookupResult SearchAtOrAfter(string rawQuery) => Search(rawQuery, includeSuccessor: true);
+
+    public AvlLookupResult SearchPrefixOrSuccessor(string rawQuery)
+    {
+        var prefix = KeyNormalizer.Normalize(rawQuery);
+        if (prefix.Length == 0)
+            return new AvlLookupResult(Array.Empty<long>(), 0, Height, KeyCount);
+
+        var ids = new HashSet<long>();
+        int comparisons = 0;
+        int exactCount = 0;
+        Node? successor = null;
+        Visit(_root);
+
+        if (ids.Count == 0 && successor is not null)
+        {
+            return new AvlLookupResult(successor.ProductIds.Order().ToArray(), comparisons, Height, KeyCount)
+            {
+                IsSuccessor = true
+            };
+        }
+
+        return new AvlLookupResult(ids.Order().ToArray(), comparisons, Height, KeyCount)
+        {
+            IsPrefix = ids.Count > exactCount
+        };
+
+        void Visit(Node? node)
+        {
+            if (node is null) return;
+
+            comparisons++;
+            int comparison = string.CompareOrdinal(node.Key, prefix);
+            if (comparison < 0)
+            {
+                Visit(node.Right);
+                return;
+            }
+
+            // Prefix matches occupy one contiguous range in ordinal key order.
+            if (!node.Key.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                successor = node;
+                Visit(node.Left);
+                return;
+            }
+
+            if (comparison == 0) exactCount = node.ProductIds.Count;
+            else Visit(node.Left);
+            ids.UnionWith(node.ProductIds);
+            Visit(node.Right);
+        }
+    }
 
     private AvlLookupResult Search(string rawQuery, bool includeSuccessor)
     {

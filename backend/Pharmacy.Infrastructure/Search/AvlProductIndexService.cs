@@ -80,12 +80,12 @@ public sealed class AvlProductIndexService : IAvlProductIndex
         }
     }
 
-    public AvlLookupResult SearchAtOrAfter(string query)
+    public AvlLookupResult SearchPrefixOrSuccessor(string query)
     {
         _lock.EnterReadLock();
         try
         {
-            return _tree.SearchAtOrAfter(query);
+            return _tree.SearchPrefixOrSuccessor(query);
         }
         finally
         {

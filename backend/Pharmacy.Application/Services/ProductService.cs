@@ -55,11 +55,12 @@ public sealed class ProductService
 
         if (mode == "exact")
         {
-            var lookup = _avl.SearchAtOrAfter(query);
+            var lookup = _avl.SearchPrefixOrSuccessor(query);
             avlComparisons = lookup.Comparisons;
             avlHeight = lookup.TreeHeight;
             avlKeys = lookup.KeyCount;
             if (lookup.IsSuccessor) matchType = "successor";
+            if (lookup.IsPrefix) matchType = "prefix";
 
             if (lookup.ProductIds.Count == 0)
             {
@@ -67,10 +68,17 @@ public sealed class ProductService
                     new PagedMeta(page, pageSize, 0));
             }
 
-            matched = await baseQuery
-                .Where(p => lookup.ProductIds.Contains(p.ProductId))
-                .OrderBy(p => p.BrandName).ThenBy(p => p.Strength)
+            var ids = lookup.ProductIds.ToArray();
+            var indexedProducts = baseQuery.Where(p => EF.Parameter(ids).Contains(p.ProductId));
+            int indexedTotal = await indexedProducts.CountAsync(ct);
+            var indexedPage = await indexedProducts
+                .OrderBy(p => p.BrandName).ThenBy(p => p.Strength).ThenBy(p => p.ProductId)
+                .Skip((page - 1) * pageSize).Take(pageSize)
                 .ToListAsync(ct);
+            var indexedToday = CairoClock.TodayInCairo();
+            var indexedItems = indexedPage.Select(p => MapSummary(p, indexedToday, matchType)).ToList();
+            return (new ProductSearchResponseDto(indexedItems, mode, avlComparisons, avlHeight, avlKeys),
+                new PagedMeta(page, pageSize, indexedTotal));
         }
         else if (mode == "barcode")
         {
