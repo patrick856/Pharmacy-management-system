@@ -16,6 +16,7 @@ export function ProductSearchPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchResult, setSearchResult] = useState<ProductSearchResponse | null>(null);
+  const [medicineTotal, setMedicineTotal] = useState<number | null>(null);
   const [catalogue, setCatalogue] = useState<ProductSummary[]>([]);
   const [cataloguePage, setCataloguePage] = useState(1);
   const [cataloguePages, setCataloguePages] = useState(1);
@@ -51,6 +52,21 @@ export function ProductSearchPage() {
       });
     return () => { active = false; };
   }, [category, cataloguePage, catalogueRetry]);
+
+  useEffect(() => {
+    if (searchResult?.mode !== 'exact') return;
+
+    let active = true;
+    setMedicineTotal(null);
+    pharmacyApi.listProducts('medicine', 1, 1)
+      .then(({ meta }) => {
+        if (active) setMedicineTotal(meta?.totalItems ?? null);
+      })
+      .catch(() => {
+        if (active) setMedicineTotal(null);
+      });
+    return () => { active = false; };
+  }, [searchResult]);
 
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -154,7 +170,7 @@ export function ProductSearchPage() {
           <StatCard label="Search Mode" value="AVL" hint="O(log n) in-memory index" tone="info" />
           <StatCard label="AVL Comparisons" value={searchResult.avlComparisons ?? 0} hint="Key comparisons made" tone="primary" />
           <StatCard label="Tree Height" value={searchResult.avlTreeHeight ?? 0} hint="Balanced AVL depth" tone="success" />
-          <StatCard label="Indexed Keys" value={searchResult.avlIndexedKeys ?? 0} hint="Prices & stock live from SQL" tone="neutral" />
+          <StatCard label="Total Medicines" value={medicineTotal?.toLocaleString() ?? '—'} hint="Active medicines in the catalogue" tone="neutral" />
         </section>
       )}
 

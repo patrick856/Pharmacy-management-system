@@ -36,8 +36,8 @@ export const pharmacyApi = {
     if (pageSize !== undefined) params.set('pageSize', String(pageSize));
     return apiFetch<ProductSearchResponse>(`/products/search?${params.toString()}`);
   },
-  listProducts: (category = '', page = 1) => {
-    const params = new URLSearchParams({ page: String(page), pageSize: '50', activeOnly: 'true' });
+  listProducts: (category = '', page = 1, pageSize = 50) => {
+    const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize), activeOnly: 'true' });
     if (category) params.set('category', category);
     return apiFetch<ProductSummary[]>(`/products?${params.toString()}`);
   },
