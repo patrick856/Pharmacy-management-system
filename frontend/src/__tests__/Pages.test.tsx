@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuditLogsPage } from '../pages/AuditLogsPage';
 import { BatchesPage } from '../pages/BatchesPage';
@@ -41,6 +41,7 @@ vi.mock('../services/pharmacyApi', () => ({
     getBatchMovements: vi.fn(),
     approveRelease: vi.fn(),
     listSuppliers: vi.fn(),
+    createSupplier: vi.fn(),
     updateSupplier: vi.fn(),
     listProducts: vi.fn(),
     searchProducts: vi.fn(),
@@ -574,8 +575,17 @@ describe('Redesigned Pages Across Roles', () => {
     expect(screen.getByRole('button', { name: 'Edit Draft' })).toBeInTheDocument();
   });
 
-  it('saves a new order with the selected product and blank notes', async () => {
+  it('orders from a supplier newly added to the supplier directory', async () => {
     mockUser = { id: '2', username: 'sara', fullName: 'Dr. Sara', role: 'Pharmacist' };
+    const newSupplier = { id: '3', supplierName: 'Cairo Med', isActive: true, createdAt: '2026-12-08T10:00:00Z' };
+    const suppliers = [{ ...newSupplier, id: '4', supplierName: 'Inactive Vendor', isActive: false }];
+    vi.mocked(pharmacyApi.listSuppliers).mockImplementation(async (options) => ({
+      data: options?.activeOnly ? suppliers.filter((supplier) => supplier.isActive) : [...suppliers],
+    }));
+    vi.mocked(pharmacyApi.createSupplier).mockImplementation(async () => {
+      suppliers.push(newSupplier);
+      return { data: newSupplier };
+    });
     vi.mocked(pharmacyApi.listPurchaseOrders).mockResolvedValue({ data: [] });
     vi.mocked(pharmacyApi.searchProducts).mockResolvedValue({ data: { mode: 'partial', items: [{
       id: '2', productCode: 'MED-002', brandName: 'Panadol Extra', unitOfMeasure: 'pack',
@@ -586,8 +596,24 @@ describe('Redesigned Pages Across Roles', () => {
       data: { id: '12', supplierId: '3', supplierName: 'Cairo Med', orderStatus: 'draft', orderedAt: '2026-12-08T10:00:00Z', lines: [] },
     });
 
-    render(<MemoryRouter><PurchaseOrdersPage /></MemoryRouter>);
+    render(
+      <MemoryRouter initialEntries={['/purchase-orders']}>
+        <Link to="/purchase-orders">Purchase Orders</Link>
+        <Routes>
+          <Route path="/purchase-orders" element={<PurchaseOrdersPage />} />
+          <Route path="/suppliers" element={<SuppliersPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('option', { name: 'No active suppliers' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Manage Suppliers' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Supplier name *' }), { target: { value: 'Cairo Med' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Supplier' }));
+    expect(await screen.findByText('Supplier added.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Purchase Orders' }));
     await screen.findByRole('option', { name: 'Cairo Med' });
+    expect(pharmacyApi.listSuppliers).toHaveBeenLastCalledWith({ activeOnly: true });
+    expect(screen.queryByRole('option', { name: 'Inactive Vendor' })).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole('combobox', { name: 'Supplier' }), { target: { value: '3' } });
     const save = screen.getByRole('button', { name: 'Save Draft Order' });
     fireEvent.click(save);
@@ -617,11 +643,13 @@ describe('Redesigned Pages Across Roles', () => {
       lines: [{ id: '1', productId: '2', productName: 'Demo Medicine', unitOfMeasure: 'pack',
         quantityOrdered: '2', quantityReceived: '0', quantityRemaining: '2', expectedUnitCost: '10.00', lineStatus: 'open' }],
     };
+    vi.mocked(pharmacyApi.listSuppliers).mockResolvedValue({ data: [] });
     vi.mocked(pharmacyApi.listPurchaseOrders).mockResolvedValue({ data: [order] });
     vi.mocked(pharmacyApi.updatePurchaseOrder).mockResolvedValue({ data: order });
 
     render(<MemoryRouter><PurchaseOrdersPage /></MemoryRouter>);
     fireEvent.click(await screen.findByRole('button', { name: 'Edit Draft' }));
+    expect(screen.getByRole('textbox', { name: 'Supplier' })).toHaveValue('Cairo Med');
     fireEvent.change(screen.getByRole('textbox', { name: 'Notes (optional)' }), { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Order Changes' }));
 

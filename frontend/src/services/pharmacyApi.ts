@@ -81,7 +81,8 @@ export const pharmacyApi = {
     apiFetch<unknown>('/supplier-returns', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Suppliers & Purchasing
-  listSuppliers: () => apiFetch<Supplier[]>('/suppliers'),
+  listSuppliers: ({ activeOnly = false } = {}) =>
+    apiFetch<Supplier[]>(activeOnly ? '/suppliers?activeOnly=true' : '/suppliers', { cache: 'no-store' }),
   createSupplier: (payload: Record<string, unknown>) =>
     apiFetch<Supplier>('/suppliers', { method: 'POST', body: JSON.stringify(payload) }),
   updateSupplier: (id: string, payload: Record<string, unknown>) =>

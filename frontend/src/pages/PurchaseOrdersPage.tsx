@@ -24,7 +24,8 @@ export function PurchaseOrdersPage() {
   const canManageOrders = user?.role === 'Pharmacist';
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [loading, setLoading] = useState(true);
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [suppliers, setSuppliers] = useState<Supplier[] | null>(null);
+  const [supplierError, setSupplierError] = useState<string | null>(null);
   const [productQuery, setProductQuery] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<ProductSummary | null>(null);
   const [productResults, setProductResults] = useState<ProductSummary[]>([]);
@@ -32,7 +33,8 @@ export function PurchaseOrdersPage() {
   const [supplierId, setSupplierId] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [draftLines, setDraftLines] = useState<DraftOrderLine[]>([]);
-  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  const [editingOrder, setEditingOrder] = useState<PurchaseOrder | null>(null);
+  const editingOrderId = editingOrder?.id;
   const [orderNotes, setOrderNotes] = useState('');
   const [savingOrder, setSavingOrder] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -69,8 +71,17 @@ export function PurchaseOrdersPage() {
   }, [load]);
 
   useEffect(() => {
-    pharmacyApi.listSuppliers().then((r) => setSuppliers(r.data.filter((s) => s.isActive))).catch((e) => setError(e.message));
-  }, []);
+    if (!canManageOrders) return;
+    let active = true;
+    setSupplierError(null);
+    setSuppliers(null);
+    pharmacyApi.listSuppliers({ activeOnly: true })
+      .then(({ data }) => { if (active) setSuppliers(data); })
+      .catch((e: unknown) => {
+        if (active) setSupplierError(e instanceof Error ? e.message : 'Could not load suppliers.');
+      });
+    return () => { active = false; };
+  }, [canManageOrders]);
 
   useEffect(() => {
     const term = productQuery.trim();
@@ -143,7 +154,7 @@ export function PurchaseOrdersPage() {
         setMsg('Draft purchase order created.');
       }
       setDraftLines([]);
-      setEditingOrderId(null);
+      setEditingOrder(null);
       setOrderNotes('');
       resetOrderLine();
       await load();
@@ -245,12 +256,18 @@ export function PurchaseOrdersPage() {
       </section>
 
       {canManageOrders && (
-        <SectionCard title={editingOrderId ? `Edit Draft Order #${editingOrderId}` : 'Create Draft Purchase Order'}>
+        <SectionCard title={editingOrderId ? `Edit Draft Order #${editingOrderId}` : 'Create Draft Purchase Order'}
+          actions={!editingOrder && <Link className="btn" to="/suppliers">Manage Suppliers</Link>}>
           <form onSubmit={saveOrder}>
             <div className={styles.orderLine}>
-              <label>Supplier <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} required disabled={Boolean(editingOrderId)}>
-                <option value="">Select supplier</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.supplierName}</option>)}
-              </select></label>
+              <label>Supplier
+                {editingOrder ? <input value={editingOrder.supplierName} readOnly /> : (
+                  <select value={supplierId} onChange={(e) => setSupplierId(e.target.value)} required disabled={!suppliers?.length}>
+                    <option value="">{supplierError ? 'Suppliers unavailable' : !suppliers ? 'Loading suppliers…' : suppliers.length ? 'Select supplier' : 'No active suppliers'}</option>
+                    {suppliers?.map((s) => <option key={s.id} value={s.id}>{s.supplierName}</option>)}
+                  </select>
+                )}
+              </label>
               <div className={styles.productPicker}>
                 <label>
                   Search products
@@ -292,12 +309,13 @@ export function PurchaseOrdersPage() {
                 ))}
               </div>
             )}
+            {!editingOrder && supplierError && <div className="alert alert-error" role="alert">{supplierError}</div>}
             {saveError && <div className="alert alert-error" role="alert">{saveError}</div>}
             <div className="form-actions">
               {draftLines.length > 0 && <button type="button" className="btn" onClick={() => setDraftLines((old) => old.slice(0, -1))}>Remove last line</button>}
-              <button type="submit" className="btn btn-primary" disabled={savingOrder}>{savingOrder ? 'Saving…' : editingOrderId ? 'Save Order Changes' : 'Save Draft Order'}</button>
+              <button type="submit" className="btn btn-primary" disabled={savingOrder || (!editingOrder && !suppliers?.length)}>{savingOrder ? 'Saving…' : editingOrderId ? 'Save Order Changes' : 'Save Draft Order'}</button>
               {editingOrderId && <button type="button" className="btn" disabled={savingOrder} onClick={() => {
-                setEditingOrderId(null);
+                setEditingOrder(null);
                 setDraftLines([]);
                 setOrderNotes('');
                 setSaveError(null);
@@ -411,7 +429,7 @@ export function PurchaseOrdersPage() {
                           {po.orderStatus === 'draft' && (
                             <>
                               <button type="button" className="btn" disabled={savingOrder} onClick={() => {
-                                setEditingOrderId(po.id); setSupplierId(po.supplierId); setOrderNotes(po.notes ?? '');
+                                setEditingOrder(po); setOrderNotes(po.notes ?? '');
                                 setSaveError(null);
                                 resetOrderLine();
                                 setDraftLines(po.lines.map((l) => ({ productId: l.productId, productName: l.productName, quantityOrdered: l.quantityOrdered, expectedUnitCost: l.expectedUnitCost })));
